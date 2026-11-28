@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
+  <link rel="stylesheet" href="/static/video-trim.css?v=1">
 </head>
 <body>
 <svg class="defs" aria-hidden="true"><defs>
@@ -43,6 +44,7 @@
     <a href="#extract" data-route="extract"><svg><use href="#i-document"/></svg>视频文案提取</a>
     <a href="#create" data-route="create"><svg><use href="#i-video"/></svg>数字人视频</a>
     <a href="#remix" data-route="remix"><svg><use href="#i-remix"/></svg>爆款视频复刻</a>
+    <a href="#trim" data-route="trim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg>视频裁剪</a>
     <a href="#projects" data-route="projects"><svg><use href="#i-folder"/></svg>我的作品</a>
     <a href="#models" data-route="models"><svg><use href="#i-settings"/></svg>模型配置</a>
   </nav>
@@ -203,6 +205,28 @@
       <details class="models-cloud-services" id="models-cloud-services"><summary>MiniMax / ElevenLabs · 语音克隆 API <span id="models-cloud-status"></span></summary><div id="models-services"></div></details>
       <p class="models-footnote">切换模型用于新任务，已生成的作品保留。云端生成前仍会显示费用确认。</p>
     </section>
+    <section class="page" id="page-trim" aria-labelledby="trim-title" hidden>
+  <header class="vt-heading"><h1 id="trim-title">视频裁剪</h1><p>保留原片中的一段，导出为 MP4。视频只在当前设备上处理。</p></header>
+  <div class="vt-card">
+    <input id="vt-file" type="file" accept="video/*,.mov,.mkv,.m4v,.avi,.ts,.mts,.webm" hidden>
+    <button type="button" id="vt-pick" class="vt-drop"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>选择原始视频</strong><span>也可以将视频拖到这里</span></button>
+    <div id="vt-source" hidden><div class="vt-sourcebar"><strong id="vt-filename"></strong><button id="vt-replace" type="button" class="button">更换视频</button></div>
+      <video id="vt-player" controls playsinline preload="metadata" aria-label="原片预览"></video>
+      <div id="vt-no-preview" class="vt-notice" hidden>浏览器无法预览此视频。读取时长后仍可设置起止时间并导出。</div>
+    </div>
+    <fieldset id="vt-edit" hidden><legend>截取范围</legend>
+      <div class="vt-times"><span>原片 <b id="vt-total"></b></span><span>选中 <b id="vt-length"></b></span></div>
+      <div class="vt-grid">
+        <div><label for="vt-start">开始时间（秒）</label><input id="vt-start" type="number" inputmode="decimal" step="any" min="0"><input id="vt-start-range" type="range" min="0" step="0.001" aria-label="拖动开始时间"><button type="button" id="vt-set-start" class="vt-link">以当前画面为起点</button></div>
+        <div><label for="vt-end">结束时间（秒）</label><input id="vt-end" type="number" inputmode="decimal" step="any" min="0"><input id="vt-end-range" type="range" min="0" step="0.001" aria-label="拖动结束时间"><button type="button" id="vt-set-end" class="vt-link">以当前画面为终点</button></div>
+      </div>
+    </fieldset>
+    <div id="vt-actions" class="vt-actions" hidden><button id="vt-preview" type="button" class="button">预览所选片段</button><button id="vt-export" type="button" class="button dark">导出 MP4</button></div>
+    <p id="vt-status" role="status" aria-live="polite" hidden></p>
+    <div id="vt-progress-row" class="vt-progress-row" hidden><progress id="vt-progress" max="100" aria-label="导出进度"></progress><button id="vt-cancel" type="button" class="vt-link">取消导出</button></div>
+    <a id="vt-download" class="button" hidden>下载 MP4</a>
+  </div>
+</section>
     <section class="page" id="page-projects" aria-label="我的作品" hidden>
       <div class="page-heading"><div><span class="eyebrow">MY PROJECTS</span><h1>我的作品</h1><p>生成的视频、配音和任务进度，都在这里。</p></div><button class="button dark" id="projects-create"><svg><use href="#i-plus"/></svg>创作新视频</button></div>
       <div class="library-toolbar project-toolbar"><div class="filters" id="project-filters" role="group" aria-label="作品筛选"><button data-filter="all" class="active" aria-pressed="true">全部</button><button data-filter="avatar-video" aria-pressed="false">数字人视频</button><button data-filter="remix-video" aria-pressed="false">爆款复刻</button><button data-filter="audio" aria-pressed="false">配音</button><button data-filter="active" aria-pressed="false">进行中</button><button data-filter="trash" aria-pressed="false">回收站 <span id="project-trash-count">0</span></button></div><div class="project-tools"><label class="search"><svg><use href="#i-search"/></svg><input id="project-search" aria-label="搜索作品" placeholder="搜索作品"></label><button class="button" id="project-bulk-toggle" aria-pressed="false">批量管理</button></div></div>
@@ -243,7 +267,8 @@
 <script src="/static/speech-controls.js?v=models-20261027" defer></script>
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
-<script src="/static/studio.js?v=mobile-20261029" defer></script>
+<script src="/static/studio.js?v=video-trim-1" defer></script>
+<script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=models-20261027" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>
 <script src="/static/extraction.js?v=clip-20261027" defer></script>

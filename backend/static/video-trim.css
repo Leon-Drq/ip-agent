@@ -1,0 +1,33 @@
+#page-trim {max-width:1000px;margin:0 auto;width:100%;color:#243746}
+#page-trim [hidden] {display:none!important}
+.vt-heading {margin:0 0 24px}
+.vt-heading h1 {font-size:clamp(25px,3vw,34px);margin:0 0 8px;line-height:1.25}
+.vt-heading p,.vt-drop span,.vt-times,#vt-status,.vt-notice {font-size:14px;color:#53697b;line-height:1.6}
+.vt-heading p,#vt-status {margin:0}
+.vt-card {border:1px solid #dce5eb;background:#fff;border-radius:18px;padding:clamp(16px,3.6vw,32px)}
+.vt-drop {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-height:212px;cursor:pointer;border:1px dashed #9cb3c2;border-radius:12px;background:#f6fafc;color:#243746;font:inherit}
+.vt-drop:hover,.vt-card.vt-drag .vt-drop {border-color:#16849b;background:#edf8fb}
+.vt-card.vt-drag {outline:2px solid #16849b}
+.vt-drop svg {width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.6;margin-bottom:6px}
+.vt-sourcebar,.vt-times,.vt-actions,.vt-progress-row {display:flex;align-items:center;gap:12px}
+.vt-sourcebar,.vt-times {justify-content:space-between}
+.vt-sourcebar {margin-bottom:14px}
+.vt-sourcebar strong {overflow-wrap:anywhere;min-width:0}
+.vt-sourcebar button {flex-shrink:0}
+#vt-player {display:block;width:100%;max-height:420px;border-radius:10px;background:#172129;object-fit:contain}
+#vt-edit {border:0;padding:0;margin:24px 0 0;min-width:0}
+#vt-edit legend {font-weight:700;font-size:17px;padding:0}
+.vt-times {margin:8px 0 15px}
+.vt-times b {font-variant-numeric:tabular-nums;color:#243746}
+.vt-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,4vw,32px)}
+.vt-grid label {display:block;font-size:13px;font-weight:600;margin:0 0 6px}
+.vt-grid input[type=number] {box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #cddbe3;border-radius:7px;font:inherit;color:inherit}
+.vt-grid input[type=range] {display:block;width:100%;height:28px;margin:5px 0;accent-color:#157b8c;cursor:pointer;padding:0;box-shadow:none}
+.vt-link {border:0;background:none;color:#16687b;font:inherit;font-size:13px;cursor:pointer;padding:3px 0}
+.vt-actions {margin:22px 0 0;flex-wrap:wrap}
+#page-trim button:disabled {opacity:.5;cursor:default}
+#vt-status:not([hidden]),#vt-download:not([hidden]),.vt-progress-row {margin-top:14px}
+#vt-status[data-error=true] {color:#a73030}
+.vt-progress-row progress {flex:1;height:9px;accent-color:#157b8c}
+.vt-notice {padding:12px;background:#f2f7fa;border-radius:8px}
+@media(max-width:420px){.vt-grid {gap:12px}.vt-card {padding:14px}.vt-times {flex-wrap:wrap}}

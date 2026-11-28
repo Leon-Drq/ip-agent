@@ -20,3 +20,4 @@ __pycache__/
 .DS_Store
 *.spec
 .desktop-test/
+backend/static/video-trim-engine/ffmpeg-core.*

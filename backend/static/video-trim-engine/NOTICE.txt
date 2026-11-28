@@ -1,0 +1,8 @@
+FFmpeg WebAssembly single-thread core, @ffmpeg/core 0.12.10
+Upstream package license: GPL-2.0-or-later. See COPYING.txt.
+Original unmodified binary distribution:
+https://registry.npmjs.org/@ffmpeg/core/-/core-0.12.10.tgz
+Corresponding build recipes and source dependencies:
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10
+https://github.com/ffmpegwasm/ffmpeg.wasm
+https://github.com/ffmpegwasm/FFmpeg

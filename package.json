@@ -9,11 +9,12 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
+    "postinstall": "node scripts/prepare-video-trim.cjs",
     "test": "node --test tests/desktop.test.cjs",
     "pack": "electron-builder --dir --publish never",
     "dist": "electron-builder --publish never"
   },
-  "devDependencies": {"electron": "45.1.0", "electron-builder": "26.18.0"},
+  "devDependencies": {"@ffmpeg/core": "0.12.10", "electron": "45.1.0", "electron-builder": "26.18.0"},
   "build": {
     "appId": "ai.ipagent.desktop",
     "productName": "IP智能体",
