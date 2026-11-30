@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
+  <link rel="stylesheet" href="/static/script-writing.css?v=topic-pick-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
 </head>
 <body>
@@ -41,6 +42,7 @@
     <a href="#home" data-route="home"><svg><use href="#i-home"/></svg>首页</a>
     <a href="#avatars" data-route="avatars"><svg><use href="#i-person"/></svg>数字人克隆<span id="avatar-count" class="nav-count">0</span></a>
     <a href="#voices" data-route="voices"><svg><use href="#i-mic"/></svg>语音克隆<span id="voice-count" class="nav-count">0</span></a>
+    <a href="#scripts" data-route="scripts"><svg><use href="#i-document"/></svg>口播文案</a>
     <a href="#extract" data-route="extract"><svg><use href="#i-document"/></svg>视频文案提取</a>
     <a href="#create" data-route="create"><svg><use href="#i-video"/></svg>数字人视频</a>
     <a href="#remix" data-route="remix"><svg><use href="#i-remix"/></svg>爆款视频复刻</a>
@@ -67,6 +69,89 @@
       </div>
       <div class="section-heading"><h2>最近的作品</h2><a href="#projects">查看全部<svg><use href="#i-arrow"/></svg></a></div>
       <div class="projects-grid" id="home-projects"></div>
+    </section>
+    <section class="page" id="page-scripts" aria-label="口播文案" hidden>
+      <div class="page-heading"><div><span class="eyebrow">SCRIPT STUDIO</span><h1>口播文案</h1></div></div>
+      <div id="script-backend-notice" class="script-backend-notice" role="status" hidden><strong>本地后台需要更新</strong><p>请更新当前工作室或重新打开桌面应用，再检查连接。</p><button id="script-check-backend" class="button" type="button">已重新打开，检查连接</button></div>
+      <div class="script-workflow">
+        <section class="script-panel" aria-labelledby="script-profile-heading">
+          <h2 id="script-profile-heading">IP 资料</h2>
+          <div class="script-profile-fields">
+            <div><label for="script-ip-name">IP 名称</label><input id="script-ip-name" form="script-form" maxlength="120" placeholder="例如：大薇姐"></div>
+            <div><label for="script-industry">行业</label><input id="script-industry" form="script-form" maxlength="200" placeholder="例如：海外企业服务"></div>
+            <div><label for="script-audience">服务人群</label><input id="script-audience" form="script-form" maxlength="200" placeholder="你主要服务哪些人？"></div>
+            <div><label for="script-strengths">个人优势</label><textarea id="script-strengths" form="script-form" rows="2" maxlength="1500" placeholder="你最擅长解决什么问题？"></textarea></div>
+            <div><label for="script-bio">个人介绍</label><textarea id="script-bio" form="script-form" rows="2" maxlength="2000" placeholder="你的经历、业务或表达风格"></textarea></div>
+          </div>
+        </section>
+        <section class="script-panel" aria-labelledby="script-settings-heading">
+          <h2 id="script-settings-heading">生成设置</h2>
+          <form id="script-form">
+            <div class="script-brief-fields">
+              <div><label for="script-prefix">前置提示词（选填）</label><textarea id="script-prefix" rows="2" maxlength="4000" placeholder="例如：像给客户发语音，多用短句，每篇讲透一个问题。"></textarea></div>
+              <div><label for="script-topic" id="script-topic-label">本次选题方向（选填）</label><textarea id="script-topic" rows="2" maxlength="500" placeholder="可缩小范围，例如：第一次去迪拜注册公司"></textarea></div>
+            </div>
+            <div class="script-setting-fields">
+              <div><label for="script-mode">生成方式</label><select id="script-mode"><option value="profile">先选题，再写稿</option><option value="topic">同一主题写三版</option><option value="rewrite">改写参考文案</option></select></div>
+              <div><label for="script-duration">每篇时长</label><select id="script-duration"><option value="30">30 秒</option><option value="60" selected>60 秒</option><option value="90">90 秒</option><option value="180">3 分钟</option></select></div>
+              <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="product">产品种草</option></select></div>
+              <div><label for="script-model">文案模型</label><select id="script-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
+            </div>
+            <details id="script-prompt-options" class="script-disclosure"><summary>分别测试 A、B、C 提示词</summary>
+              <div class="script-prompt-fields">
+                <div><label for="script-prompt-a">A 稿追加要求</label><textarea id="script-prompt-a" rows="2" maxlength="2000" placeholder="从客户的提问切入"></textarea></div>
+                <div><label for="script-prompt-b">B 稿追加要求</label><textarea id="script-prompt-b" rows="2" maxlength="2000" placeholder="先给结论，再解释"></textarea></div>
+                <div><label for="script-prompt-c">C 稿追加要求</label><textarea id="script-prompt-c" rows="2" maxlength="2000" placeholder="用两个场景作对比"></textarea></div>
+              </div>
+            </details>
+            <details id="script-extra" class="script-disclosure"><summary>参考文案与补充信息</summary>
+              <div class="script-brief-fields"><div><label for="script-reference" id="script-reference-label">参考文案（选填）</label><textarea id="script-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文案"></textarea></div>
+                <div><label for="script-context">补充信息（选填）</label><textarea id="script-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
+            </details>
+          </form>
+          <div class="script-submit-row">
+            <details id="script-connection" class="script-disclosure"><summary>OpenRouter 设置</summary>
+              <span id="script-key-status" class="script-key-status">正在读取连接状态…</span>
+              <form id="script-connection-form"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">获取 OpenRouter API Key</a><label for="script-key">API Key</label><input type="password" id="script-key" autocomplete="off" placeholder="sk-or-…" required minlength="20" maxlength="1000"><p id="script-connect-error" class="error-text" role="alert" hidden></p><button type="submit" class="button" id="script-connect">保存并验证连接</button></form>
+            </details>
+            <p class="script-hint">提示词和创作资料发送至 OpenRouter，按实际用量计费。</p>
+            <button class="button dark" id="script-generate" form="script-form" type="submit">生成 10 个选题</button>
+          </div>
+          <p id="script-error" class="error-text" role="alert" hidden></p>
+        </section>
+        <section class="script-panel script-output" aria-labelledby="script-results-heading">
+          <div class="script-output-header"><h2 id="script-results-heading">选题与口播稿</h2><button class="link-button script-new-link" id="script-new" type="button">新一轮创作</button></div>
+          <div id="script-empty" class="script-empty"><p>先生成 10 个选题，再勾选想拍的内容。每个选中的题目写一篇完整口播稿。</p></div>
+          <div id="script-result" hidden>
+            <section id="script-picker" aria-labelledby="script-picker-heading" hidden>
+              <div class="script-pick-header"><h3 id="script-picker-heading">勾选想拍的选题</h3><button class="link-button" id="script-pick-all" type="button">全选未成稿选题</button></div>
+              <div id="script-ideas" class="script-ideas"></div>
+              <div class="script-picker-actions">
+                <span id="script-pick-count" role="status"></span>
+                <button id="script-write" type="button" class="button dark" disabled>生成所选口播稿</button>
+              </div>
+              <p id="script-pick-message" class="error-text" role="alert" hidden></p>
+            </section>
+            <div id="script-progress" class="script-progress" role="status" aria-live="polite" hidden><strong id="script-progress-label">正在生成</strong><p class="script-hint">可以切换页面，生成结果会保存在这里。</p><div class="script-progress-bar" aria-hidden="true"></div><button id="script-cancel" class="link-button" type="button">停止等待</button></div>
+            <div id="script-failure" hidden><p id="script-failure-message" class="error-text" role="alert"></p><button id="script-retry" class="button" type="button">重新生成</button></div>
+            <div id="script-document" class="script-document" hidden>
+              <div id="script-comparison" hidden>
+                <div id="script-candidates" class="script-candidates" role="group" aria-label="本轮口播稿"></div>
+                <h3 id="script-editor-heading" class="script-editor-heading"></h3>
+              </div>
+              <label for="script-title">标题</label><input id="script-title" maxlength="120"><label for="script-body">口播正文</label><textarea id="script-body" maxlength="8000" rows="13"></textarea>
+              <div class="script-output-meta"><span id="script-count">0 字</span><span id="script-save-state" aria-live="polite"></span></div>
+              <div class="script-actions"><button id="script-use" class="button dark" type="button">用于数字人视频</button><button id="script-copy" class="button" type="button">复制正文</button><button id="script-save" class="button" type="button">保存修改</button><button id="script-download" class="button" type="button">下载 TXT</button><button id="script-again" class="button" type="button">再生成三篇</button></div>
+              <p id="script-result-model" class="script-hint"></p>
+              <details class="script-variants"><summary>其他标题与开场</summary><h3>备选标题</h3><div id="script-titles"></div><h3>备选开场</h3><div id="script-hooks"></div></details>
+              <div id="script-notes-wrap" hidden><h3>发布前核对</h3><div id="script-notes" class="script-notes"></div></div>
+            </div>
+          </div>
+        </section>
+        <section class="script-panel script-records" aria-label="文案记录">
+          <div class="script-history-heading"><h2>文案记录</h2><span id="script-history-count">0</span></div><div id="script-history" class="script-history" aria-label="已生成的口播文案"></div>
+        </section>
+      </div>
     </section>
     <section class="page" id="page-avatars" aria-label="数字人克隆" hidden>
       <div class="page-heading"><div><span class="eyebrow">MY AVATARS</span><h1>数字人克隆</h1><p>保存不同的形象。每个数字人，都可以搭配任意已克隆声音。</p></div><button class="button dark" id="add-avatar"><svg><use href="#i-plus"/></svg>创建数字人</button></div>
@@ -267,7 +352,8 @@
 <script src="/static/speech-controls.js?v=models-20261027" defer></script>
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
-<script src="/static/studio.js?v=video-trim-1" defer></script>
+<script src="/static/studio.js?v=topic-pick-1" defer></script>
+<script src="/static/script-writing.js?v=topic-pick-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=models-20261027" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

@@ -46,7 +46,9 @@ with tempfile.TemporaryDirectory(prefix='ip-agent-test-') as tmp:
                 assert client.get('/api/jobs',headers={'origin':'https://evil.example'}).status_code==403
                 page=client.get('/').text
                 assert 'IP智能体' in page and 'mobile.css' in page
-                for route in ['/api/voices','/api/avatars','/api/projects','/api/jobs','/api/remixes']:
+                assert 'id="page-scripts"' in page and 'id="script-picker"' in page
+                assert client.get('/api/scripts/capabilities').json()['version'] >= 4
+                for route in ['/api/scripts', '/api/voices','/api/avatars','/api/projects','/api/jobs','/api/remixes']:
                     response=client.get(route);assert response.status_code==200,(route,response.text)
                     assert response.json()==[],route
                 assert client.get('/api/models').status_code==200

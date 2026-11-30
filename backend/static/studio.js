@@ -11,7 +11,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const icon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const state={avatars:[],voices:[],jobs:[],trashJobs:[],projectSelection:new Set(),projectBulk:false,projectMutating:false,ready:false,initialized:false,route:'home',avatarId:'',voiceId:'',selectedJob:null,snapshot:{},submitting:false,filter:'all',modal:null,deletion:null,testVoiceId:null,testJobId:null,testSubmitting:false,testError:''};
 let toastTimer,refreshing=false,dataEpoch=0,resultsKey='',testResultKey='',navKey='',homeKey='',avatarsKey='',voicesKey='',projectsKey='',selectorsKey='';
-const routes={trim:'视频裁剪',home:'首页',avatars:'数字人克隆',voices:'语音克隆',extract:'视频文案提取',remix:'爆款视频复刻',create:'数字人视频',projects:'我的作品',models:'模型配置'};
+const routes={scripts:'口播文案',trim:'视频裁剪',home:'首页',avatars:'数字人克隆',voices:'语音克隆',extract:'视频文案提取',remix:'爆款视频复刻',create:'数字人视频',projects:'我的作品',models:'模型配置'};
 const statusText={queued:'等待生成',running:'正在生成',review:'待确认分镜',completed:'已完成',failed:'未完成',cancelled:'已停止'};
 const busy=job=>job&&['queued','running'].includes(job.status);
 const mediaUrl=id=>remoteStudio?`/api/remote-media/uploads/${id}`:`/api/uploads/${id}/content`;
@@ -82,7 +82,7 @@ async function api(path,options={}){
   const response=await fetch(path,options);let body;
   if(response.status===401&&remoteStudio){location.assign('/_auth/login');throw new Error('登录已过期，请重新登录。');}
   try{body=await response.json();}catch{throw new Error('本地服务没有响应，请重新打开工作室。');}
-  if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'请检查名称、素材和文案是否填写完整。');
+  if(!response.ok){const error=new Error(typeof body.detail==='string'?body.detail:'请检查名称、素材和文案是否填写完整。');error.status=response.status;throw error;}
   return body;
 }
 const send=(path,body,method='POST')=>api(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

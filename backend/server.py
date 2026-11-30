@@ -784,6 +784,10 @@ def migrate_legacy_voices():
             avatar.update(voice_id=vid, revision=avatar['revision'] + 1, updated_at=now())
             persist_avatar(avatar)
 
+from script_service import ScriptService
+scripts = ScriptService(DATA / 'script-writing')
+app.include_router(scripts.router)
+
 from extraction_service import ExtractionService
 extractions = ExtractionService(DATA / 'extractions', gpu_lock, lambda uid: (upload_info(uid), upload_path(uid)))
 app.include_router(extractions.router)

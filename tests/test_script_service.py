@@ -1,0 +1,308 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
+
+from script_service import DEFAULT_MODEL, OpenRouterWriter, ScriptService
+
+
+KEY = 'sk-or-' + 'test-fixture-not-a-real-credential'
+RESULT = {'title': '产品做出来了，为什么没人买？',
+          'titles': ['产品做出来了，为什么没人买？', '先找需求，再写代码', '你的产品解决了谁的问题'],
+          'hooks': ['你可能把做出来，误当成了有人需要。', '产品上线以后，真正的考验才开始。', '先别急着换模型，先找一个愿意用的人。'],
+          'script': '你可能把做出来，误当成了有人需要。先找到一个有具体问题的人，观察他现在怎么解决，再做一个能让他省时间的小功能。有人愿意持续使用，再往下加。',
+          'notes': []}
+
+
+class ScriptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.calls = []
+        self.failure = None
+        self.content = json.dumps(RESULT, ensure_ascii=False)
+        def transport(request):
+            self.calls.append(request)
+            if request.url.path.endswith('/key'):
+                return httpx.Response(200, json={'data': {'label': 'test'}})
+            if request.url.path.endswith('/models'):
+                return httpx.Response(200, json={'data': [
+                    {'id': DEFAULT_MODEL, 'name': 'Google: Gemini 3.1 Pro Preview',
+                     'architecture': {'output_modalities': ['text']}, 'supported_parameters': ['structured_outputs']},
+                    {'id': 'google/gemini-image', 'architecture': {'output_modalities': ['text', 'image']},
+                     'supported_parameters': ['structured_outputs']},
+                    {'id': 'other/provider', 'architecture': {'output_modalities': ['text']},
+                     'supported_parameters': ['structured_outputs']} ]})
+            if self.failure:
+                return httpx.Response(self.failure, json={'error': {'message': KEY}})
+            return httpx.Response(200, json={'choices': [{'message': {'content': self.content}, 'finish_reason': 'stop'}],
+                                           'usage': {'prompt_tokens': 500, 'completion_tokens': 200, 'total_tokens': 700, 'cost': 0.003}})
+        def protect(data, decrypt=False):
+            return data[len(b'encrypted:'):][::-1] if decrypt else b'encrypted:' + data[::-1]
+        self.writer = OpenRouterWriter(Path(self.temp.name) / 'private', transport=httpx.MockTransport(transport), protect_fn=protect)
+        self.env = patch.dict('os.environ', {'OPENROUTER_API_KEY': KEY})
+        self.env.start()
+        self.service = ScriptService(Path(self.temp.name) / 'drafts', writer=self.writer, start=False)
+        app = FastAPI()
+        app.include_router(self.service.router)
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.client.close()
+        self.env.stop()
+        self.temp.cleanup()
+
+    def create(self, **changes):
+        values = {'request_id': 'a' * 32, 'topic': '为什么 AI 产品没人买单', **changes}
+        return self.client.post('/api/scripts', json=values)
+
+    def completed(self):
+        row = self.create().json()
+        self.service.process(row['id'])
+        return self.client.get('/api/scripts/' + row['id']).json()
+
+    def test_invalid_inputs_and_missing_credentials_do_not_submit(self):
+        self.assertEqual(self.create(topic='   ').status_code, 422)
+        self.assertEqual(self.create(mode='rewrite', reference='').status_code, 422)
+        self.assertEqual(self.create(duration=999).status_code, 422)
+        with patch.object(self.writer, 'key', return_value=''):
+            self.assertEqual(self.create().status_code, 503)
+        self.assertFalse(self.calls)
+        self.assertFalse(self.service.records)
+
+    def test_real_provider_contract_and_complete_draft(self):
+        row = self.completed()
+        self.assertEqual(row['status'], 'completed')
+        self.assertEqual(row['script'], RESULT['script'])
+        request = self.calls[-1]
+        self.assertEqual(request.url.host, 'openrouter.ai')
+        self.assertEqual(request.headers['authorization'], 'Bearer ' + KEY)
+        payload = json.loads(request.content)
+        self.assertEqual(payload['model'], DEFAULT_MODEL)
+        self.assertEqual(payload['response_format']['type'], 'json_schema')
+        self.assertIn('不虚构个人经历', payload['messages'][0]['content'])
+        self.assertEqual(row['usage']['cost'], 0.003)
+        self.assertNotIn(KEY, json.dumps(row))
+
+    def test_duplicate_submission_is_charged_only_once_and_conflicts_reject(self):
+        first = self.create().json()
+        self.assertEqual(self.create().json()['id'], first['id'])
+        self.assertEqual(self.service.pending.qsize(), 1)
+        self.assertEqual(self.create(topic='不同的主题').status_code, 409)
+        self.service.process(first['id'])
+        self.service.process(first['id'])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_save_export_reload_and_stale_revision(self):
+        row = self.completed()
+        path = '/api/scripts/' + row['id']
+        changes = {'revision': row['revision'], 'title': '修改后的标题', 'script': '这是手动修改并保存的正文。'}
+        saved = self.client.put(path, json=changes)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.client.put(path, json=changes).status_code, 409)
+        output = self.client.get(path + '/export')
+        self.assertIn(changes['script'], output.text)
+        self.assertIn('attachment;', output.headers['content-disposition'])
+        restored = ScriptService(self.service.root, writer=self.writer, start=False)
+        self.assertEqual(restored.get(row['id'])['script'], changes['script'])
+        listing = self.client.get('/api/scripts').json()[0]
+        self.assertNotIn('script', listing)
+        self.assertNotIn('request', listing)
+
+    def test_provider_errors_are_actionable_and_do_not_leak_key_or_retry(self):
+        self.failure = 402
+        row = self.completed()
+        self.assertEqual(row['status'], 'failed')
+        self.assertIn('额度不足', row['error'])
+        self.assertNotIn(KEY, json.dumps(row))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_compare_prompts_select_edit_export_and_reopen(self):
+        drafts = [{**RESULT, 'title': f'{label} 的标题', 'script': label + RESULT['script'],
+                   'notes': [label]} for label in 'ABC']
+        self.content = json.dumps({'drafts': drafts}, ensure_ascii=False)
+        row = self.create(variant_count=3, prefix_prompt='像和朋友聊天', variant_prompts=['提问', '', '给建议']).json()
+        self.service.process(row['id'])
+        path = '/api/scripts/' + row['id']
+        ready = self.client.get(path).json()
+        self.assertEqual((ready['status'], ready['drafts'], ready['selected_index']), ('completed', drafts, 0))
+        self.assertEqual(len(self.calls), 1)
+        messages = json.loads(self.calls[0].content)['messages']
+        self.assertIn('像和朋友聊天', messages[1]['content'])
+        self.assertIn('仅用于文案 C', messages[1]['content'])
+        self.assertIn('提问', messages[1]['content'])
+        self.assertNotIn('仅用于文案 B', messages[1]['content'])
+        self.assertIn('为什么 AI 产品没人买单', messages[-1]['content'])
+        changes = {'revision': ready['revision'], 'title': '编辑的 A 稿', 'script': '已编辑的正文', 'select_index': 2}
+        saved = self.client.put(path, json=changes).json()
+        self.assertEqual(saved['selected_index'], 2)
+        self.assertEqual(saved['notes'], ['C'])
+        self.assertEqual(saved['drafts'][0]['script'], changes['script'])
+        self.assertEqual(self.client.put(path, json=changes).status_code, 409)
+        self.assertEqual(saved['script'], drafts[2]['script'])
+        self.assertIn(saved['script'], self.client.get(path + '/export').text)
+        self.assertNotIn('drafts', self.client.get('/api/scripts').json()[0])
+        reopened = ScriptService(self.service.root, writer=self.writer, start=False).get(row['id'])
+        self.assertEqual(reopened, saved)
+
+    def test_missing_or_repeated_drafts_fail_without_resubmitting(self):
+        for index, count in enumerate((1, 3)):
+            self.content = json.dumps({'drafts': [RESULT] * count})
+            row = self.create(request_id=str(index)*32, variant_count=3).json()
+            self.service.process(row['id'])
+            self.assertEqual(self.service.get(row['id'])['status'], 'failed')
+        self.assertEqual(len(self.calls), 2)
+
+    def test_profile_only_generates_three_topics_and_restores_profile(self):
+        profile = dict(ip_name='大薇姐', industry='企业服务', audience='小企业主',
+                       strengths='解释术语', bio='分享开公司时常见的问题')
+        topics = ['怎样选择注册地？', '第一年如何安排预算？', '办理之前准备哪些资料？']
+        self.content = json.dumps({'drafts': [{**RESULT, 'topic': topic, 'script': topic + RESULT['script']}
+                                              for topic in topics]})
+        row = self.create(mode='profile', topic='', variant_count=3, **profile).json()
+        self.service.process(row['id'])
+        ready = self.service.get(row['id'])
+        self.assertEqual([d['topic'] for d in ready['drafts']], topics)
+        payload = json.loads(self.calls[0].content)
+        brief = json.loads(payload['messages'][-1]['content'])
+        self.assertEqual(brief['audience'], profile['audience'])
+        self.assertEqual(set(brief['IP 资料'].values()), set(profile.values()) - {profile['audience']})
+        saved = self.client.put('/api/scripts/' + row['id'], json={'select_index': 2, 'revision': ready['revision'],
+                                'title': ready['title'], 'script': ready['script']}).json()
+        self.assertEqual(saved['topic'], topics[2])
+        for key, value in profile.items():
+            self.assertEqual(saved['request'][key], value)
+
+    def test_profile_validation_and_duplicate_topic_detection(self):
+        self.assertEqual(self.create(mode='profile', variant_count=3, topic='').status_code, 422)
+        self.assertEqual(self.create(mode='profile', industry='教育', variant_count=1).status_code, 422)
+        self.content = json.dumps({'drafts': [{**RESULT, 'topic': '同一个问题？', 'script': label + RESULT['script']}
+                                              for label in 'ABC']})
+        row = self.create(mode='profile', variant_count=3, industry='教育', topic='').json()
+        self.service.process(row['id'])
+        self.assertIn('重复选题', self.service.get(row['id'])['error'])
+
+    def test_single_draft_record_from_previous_release(self):
+        row = self.completed()
+        legacy = row['request'].copy()
+        for name in ('variant_count', 'variant_prompts', 'prefix_prompt', 'ip_name', 'industry', 'strengths', 'bio'):
+            del legacy[name]
+        self.service.update(row['id'], request=legacy)
+        self.assertEqual(self.create().json()['id'], row['id'])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len(json.loads(self.calls[0].content)['messages']), 2)
+
+    def topic_plan(self, request_id='a'*32):
+        ideas = [{'topic': f'怎样处理第 {i+1} 个问题？', 'angle': f'第 {i+1} 个具体切口'} for i in range(10)]
+        self.content = json.dumps({'ideas': ideas}, ensure_ascii=False)
+        row = self.create(request_id=request_id, mode='plan', topic='', ip_name='示例讲师').json()
+        self.service.process(row['id'])
+        planned = self.service.get(row['id'])
+        self.assertEqual(planned['status'], 'choosing')
+        self.assertEqual(planned['script'], '')
+        self.assertEqual(planned['ideas'], ideas)
+        return planned
+
+    def test_one_several_or_all_write_exactly_selected_topics(self):
+        for rid, selected in [('a', [6]), ('b', [0, 4, 9]), ('c', list(range(10)))]:
+            row = self.topic_plan(rid*32)
+            path = '/api/scripts/' + row['id']
+            self.assertEqual(json.loads(self.calls[-1].content)['response_format']['json_schema']['name'], 'topic_plan')
+            before = len(self.calls)
+            action = {'indices': selected, 'revision': row['revision']}
+            self.assertEqual(self.client.post(path+'/write', json=action).status_code, 200)
+            self.assertEqual(self.client.post(path+'/write', json=action).status_code, 409)
+            self.content = json.dumps(RESULT)
+            self.service.process(row['id'])
+            saved = self.service.get(row['id'])
+            self.assertEqual(saved['status'], 'completed')
+            self.assertEqual([draft['idea_index'] for draft in saved['drafts']], selected)
+            self.assertEqual(len(self.calls)-before, len(selected))
+            for call, idx in zip(self.calls[before:], selected):
+                payload = json.loads(call.content)
+                brief = json.loads(payload['messages'][-1]['content'])
+                self.assertEqual(brief['topic'], row['ideas'][idx]['topic'])
+                self.assertEqual(brief['选中的内容切口'], row['ideas'][idx]['angle'])
+            self.assertEqual(self.client.post(path+'/write',json={**action,'revision':saved['revision']}).status_code,400)
+            self.assertEqual(self.client.put(path,json={'revision':saved['revision'],'title':'已编辑','script':'已保存正文',
+                                                       'select_index':len(selected)-1}).json()['topic'], row['ideas'][selected[-1]]['topic'])
+
+    def test_partial_stop_resume_and_prevent_invalid_selections(self):
+        row = self.topic_plan()
+        path = '/api/scripts/' + row['id']
+        for invalid in ([], [10], [-1], [1, 1]):
+            self.assertIn(self.client.post(path+'/write',json={'indices':invalid,'revision':row['revision']}).status_code,
+                          [400, 422])
+        self.client.post(path+'/write',json={'indices':[1, 7, 9],'revision':row['revision']}).raise_for_status()
+        second = row['ideas'][7]['topic']
+        def stop_on_second(values, angle, focus):
+            if values.topic == second:
+                self.client.post(path+'/cancel')
+            return dict(RESULT), {}
+        with patch.object(self.writer,'generate',side_effect=stop_on_second):
+            self.service.process(row['id'])
+        partial = self.service.get(row['id'])
+        self.assertEqual([d['idea_index'] for d in partial['drafts']], [1])
+        self.assertEqual(partial['status'], 'completed')
+        self.assertEqual(ScriptService(self.service.root,writer=self.writer,start=False).get(row['id']), partial)
+        self.client.post(path+'/write',json={'indices':[7,9],'revision':partial['revision']}).raise_for_status()
+        self.content = json.dumps(RESULT)
+        self.service.process(row['id'])
+        self.assertEqual([d['idea_index'] for d in self.service.get(row['id'])['drafts']], [1,7,9])
+
+    def test_invalid_model_json_is_not_presented_as_success(self):
+        self.content = 'not valid JSON ' + KEY
+        row = self.completed()
+        self.assertEqual(row['status'], 'failed')
+        self.assertEqual(row['script'], '')
+        self.assertNotIn(KEY, json.dumps(row))
+
+    def test_cancel_before_and_during_generation_preserves_cancelled_state(self):
+        first = self.create().json()
+        self.client.post('/api/scripts/' + first['id'] + '/cancel')
+        self.service.process(first['id'])
+        self.assertFalse(self.calls)
+        second = self.create(request_id='b' * 32).json()
+        def cancel_during_request(values):
+            self.client.post('/api/scripts/' + second['id'] + '/cancel')
+            return RESULT, {}
+        with patch.object(self.writer, 'generate', side_effect=cancel_during_request):
+            self.service.process(second['id'])
+        self.assertEqual(self.service.get(second['id'])['status'], 'cancelled')
+        self.assertEqual(self.service.get(second['id'])['script'], '')
+
+    def test_restart_marks_unfinished_drafts_without_resubmitting(self):
+        row = self.create().json()
+        self.service.update(row['id'], status='running')
+        restored = ScriptService(self.service.root, writer=self.writer, start=False)
+        self.assertEqual(restored.get(row['id'])['status'], 'failed')
+        self.assertEqual(restored.pending.qsize(), 0)
+        self.assertFalse(self.calls)
+
+    def test_connection_keeps_secret_out_of_files_and_responses(self):
+        result = self.client.post('/api/scripts/connection', json={'api_key': KEY})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertTrue(result.json()['configured'])
+        self.assertNotIn(KEY, result.text)
+        self.assertNotIn(KEY.encode(), self.writer.secret.read_bytes())
+        self.assertEqual(self.writer.key(), KEY)
+        self.assertEqual([m['id'] for m in self.writer.models()], [DEFAULT_MODEL])
+        self.assertTrue(all(r.method == 'GET' for r in self.calls))
+
+    def test_active_queue_is_bounded_and_unknown_models_reject(self):
+        self.assertEqual(self.create(model='other/provider').status_code, 400)
+        for c in 'abc':
+            self.assertEqual(self.create(request_id=c*32).status_code, 200)
+        self.assertEqual(self.create(request_id='d'*32).status_code, 429)
+        self.assertFalse(self.calls)
+
+
+if __name__ == '__main__':
+    unittest.main()
