@@ -4,6 +4,17 @@
 .script-workflow {display:grid;gap:18px;container-type:inline-size}
 .script-workflow .script-panel {padding:22px 26px}
 .script-workflow .script-panel>h2 {margin:0 0 16px}
+.script-profile-bar {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.script-profile-bar h2 {margin:0 auto 0 0}
+.script-profile-bar label {margin:0;font-size:13px}
+.script-profile-bar select {width:auto;max-width:100%;min-width:155px;min-height:36px;padding:6px 10px}
+.script-profile-bar .button {min-height:36px}
+#script-profile-status {margin:10px 0 0}
+#script-profile-status[data-error] {color:#9d332c}
+@container (max-width:650px) {
+  .script-profile-bar h2 {flex-basis:100%}
+  .script-profile-bar select {flex:1;min-width:0}
+}
 .script-profile-fields,.script-brief-fields,.script-setting-fields,.script-prompt-fields {display:grid;gap:14px;align-items:start}
 .script-profile-fields {grid-template-columns:minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.15fr) repeat(2,minmax(0,1.35fr))}
 .script-brief-fields {grid-template-columns:repeat(2,minmax(0,1fr))}

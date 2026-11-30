@@ -47,7 +47,10 @@ with tempfile.TemporaryDirectory(prefix='ip-agent-test-') as tmp:
                 page=client.get('/').text
                 assert 'IP智能体' in page and 'mobile.css' in page
                 assert 'id="page-scripts"' in page and 'id="script-picker"' in page
-                assert client.get('/api/scripts/capabilities').json()['version'] >= 4
+                caps=client.get('/api/scripts/capabilities').json()
+                assert caps['version'] >= 4 and caps['profile_storage']=='workspace'
+                assert client.get('/api/desktop-script-profiles').json()==[]
+                assert 'id="script-profile-select"' in page
                 for route in ['/api/scripts', '/api/voices','/api/avatars','/api/projects','/api/jobs','/api/remixes']:
                     response=client.get(route);assert response.status_code==200,(route,response.text)
                     assert response.json()==[],route

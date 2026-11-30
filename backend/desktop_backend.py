@@ -44,6 +44,10 @@ def main():
     import uvicorn
     from fastapi.responses import JSONResponse
     from server import app
+    from settings import DATA
+    from script_profiles import profile_router
+    app.include_router(profile_router(DATA / 'script-profiles'))
+    app.state.desktop_profiles = True
     @app.middleware('http')
     async def desktop_auth(request, call_next):
         candidate = request.headers.get('x-ip-agent-token', '')

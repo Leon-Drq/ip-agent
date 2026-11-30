@@ -6,10 +6,17 @@
   const promptFields = ['prompt-a','prompt-b','prompt-c'];
   const profileFields = {ip_name:'ip-name', industry:'industry', strengths:'strengths', bio:'bio'};
   const letters = ['A','B','C'];
+  const profilePrefix='ip-agent.script-profile.v1:';
+  const roundPrefix='ip-agent.script-round.v1:';
+  const savedProfiles=new Map();
+  let profileLink=null, profileBusy=false;
   let caps=null, rows=[], selected=null, task=null, loading=false, submitting=false, saving=null, dirty=false, historyKey='', connectBusy=false, newDraft=false, selectionEpoch=0, initializing=true;
   const active = row => row && ['queued','running'].includes(row.status);
   function error(message=''){ui('error').textContent=message;ui('error').hidden=!message;}
-  function remember(){try{localStorage.setItem('ip-agent.script-form',JSON.stringify(values(false)));localStorage.setItem('ip-agent.script-selected',selected||'');}catch{}}
+  function currentForm(){
+    return {...values(false),variant_prompts:promptFields.map(id=>ui(id).value.trim()),_profile:profileLink};
+  }
+  function remember(){try{localStorage.setItem('ip-agent.script-form',JSON.stringify(currentForm()));localStorage.setItem('ip-agent.script-selected',selected||'');}catch{}}
   function values(withId=true){
     const result={mode:ui('mode').value,topic:ui('topic').value.trim(),audience:ui('audience').value.trim(),duration:Number(ui('duration').value),structure:ui('structure').value,reference:ui('reference').value.trim(),context:ui('context').value.trim(),model:ui('model').value};
     result.prefix_prompt=ui('prefix').value.trim();
@@ -21,14 +28,133 @@
     if(withId)result.request_id=crypto.randomUUID().replace(/-/g,'');
     return result;
   }
+  const blankForm={mode:'plan',topic:'',audience:'',duration:60,structure:'insight',reference:'',context:'',
+    model:ui('model').value,ip_name:'',industry:'',strengths:'',bio:'',prefix_prompt:'',variant_prompts:[]};
+  function settingsForProfile(){
+    const form=currentForm();
+    const keys=['ip_name','industry','audience','strengths','bio','prefix_prompt','variant_prompts','mode','duration','structure','model'];
+    return Object.fromEntries(keys.map(key=>[key,form[key]]));
+  }
+  function profileMessage(text,problem=false){
+    ui('profile-status').textContent=text;
+    ui('profile-status').toggleAttribute('data-error',problem);
+  }
+  function showProfileState(){
+    const storage=caps?.profile_storage==='workspace'?'当前桌面工作区':'当前浏览器';
+    const record=savedProfiles.get(profileLink?.key);
+    if(record&&record.revision!==profileLink.revision){
+      profileMessage('另一窗口已更新这份档案。重新选择可载入最新版，改名可另存。',true);
+    }else if(record){
+      const changed=JSON.stringify(record.settings)!==JSON.stringify(settingsForProfile());
+      profileMessage(changed?'资料或常用设置已修改，点击「保存此 IP」更新。':'已载入「'+record.settings.ip_name+'」。档案保存在'+storage+'。');
+    }else{
+      profileMessage('档案和常用生成设置保存在'+storage+'。');
+    }
+  }
+  async function loadProfiles(){
+    if(caps?.profile_storage==='workspace'){
+      const rows=await api('/api/desktop-script-profiles');
+      savedProfiles.clear();
+      for(const row of rows)savedProfiles.set(row.key,row);
+    }else{
+      savedProfiles.clear();
+      for(let i=0;i<localStorage.length;i++){
+        const storageKey=localStorage.key(i);
+        if(!storageKey?.startsWith(profilePrefix))continue;
+        let record;
+        try{record=JSON.parse(localStorage.getItem(storageKey));}catch{continue;}
+        if(record?.settings?.ip_name&&record.revision)savedProfiles.set(storageKey.slice(profilePrefix.length),record);
+      }
+    }
+    const options=[new Option('未归档 IP','')];
+    const records=[...savedProfiles].sort(([,a],[,b])=>a.settings.ip_name.localeCompare(b.settings.ip_name,'zh-CN'));
+    for(const [key,record] of records)options.push(new Option(record.settings.ip_name,key));
+    ui('profile-select').replaceChildren(...options);
+    ui('profile-select').value=profileLink?.key||'';
+  }
+  function stashRound(){
+    try{sessionStorage.setItem(roundPrefix+(profileLink?.key||''),JSON.stringify(currentForm()));}catch{}
+  }
+  async function storeProfile(){
+    if(profileBusy||submitting)return;
+    const settings=settingsForProfile();
+    if(!settings.ip_name){ui('ip-name').focus();profileMessage('先填写 IP 名称，再保存档案。',true);return;}
+    const key=settings.ip_name.normalize('NFKC').toLocaleLowerCase();
+    const previous=profileLink;
+    const epoch=selectionEpoch;
+    function write(){
+      const existing=JSON.parse(localStorage.getItem(profilePrefix+key));
+      if(existing){
+        if(previous?.key!==key){
+          if(JSON.stringify(existing.settings)===JSON.stringify(settings))return {key,revision:existing.revision};
+          throw new Error('已有同名 IP。请选择已有档案后修改，或换个名称另存。');
+        }
+        if(existing.revision!==previous.revision)throw new Error('另一窗口已更新档案，请重新选择该 IP 后再保存，或改名另存。');
+      }
+      const revision=crypto.randomUUID();
+      localStorage.setItem(profilePrefix+key,JSON.stringify({revision,settings}));
+      return {key,revision};
+    }
+    profileBusy=true;controls();
+    try{
+      let link;
+      if(caps?.profile_storage==='workspace'){
+        const record=await send('/api/desktop-script-profiles',{settings,expected_revision:previous?.key===key?previous.revision:null});
+        link={key:record.key,revision:record.revision};
+      }else{
+        link=navigator.locks?await navigator.locks.request(profilePrefix+key,write):write();
+      }
+      if(epoch!==selectionEpoch){await loadProfiles();return;}
+      profileLink=link;
+      if(!previous){try{sessionStorage.removeItem(roundPrefix);}catch{}}
+      await loadProfiles();remember();stashRound();
+      profileMessage('已保存「'+settings.ip_name+'」的资料和常用生成设置。');
+    }catch(e){profileMessage(e.name==='Error'?e.message:'保存失败，请检查当前浏览器的存储空间与权限。',true);}
+    finally{profileBusy=false;controls();}
+  }
+  async function switchProfile(key,fresh=false){
+    if(submitting||profileBusy)return;
+    const fields=Array.from(ui('form').elements).filter(el=>['INPUT','TEXTAREA','SELECT'].includes(el.tagName)&&!el.disabled);
+    for(const el of fields)el.disabled=true;
+    let switched=false;
+    ++selectionEpoch;submitting=true;controls();
+    try{
+      await save();stashRound();await loadProfiles();
+      const record=savedProfiles.get(key);
+      if(key&&!record)throw new Error('该档案已不存在，请重新选择。');
+      const link=record?{key,revision:record.revision}:null;
+      let draft;
+      try{draft=JSON.parse(sessionStorage.getItem(roundPrefix+key));}catch{}
+      if(fresh||!draft||draft._profile?.revision!==link?.revision)draft=null;
+      selected=null;task=null;dirty=false;newDraft=true;
+      const defaults={...blankForm,model:caps?.default_model||blankForm.model};
+      fill({...defaults,...record?.settings,...draft,_profile:link});
+      drawHistory();drawTask();error();switched=true;
+    }catch(e){ui('profile-select').value=profileLink?.key||'';profileMessage(e.message,true);}
+    finally{
+      for(const el of fields)el.disabled=false;
+      submitting=false;controls();
+      if(switched&&fresh)ui('ip-name').focus();
+    }
+  }
   function fill(request){
+    profileLink=savedProfiles.has(request._profile?.key)?request._profile:null;
+    ui('profile-select').value=profileLink?.key||'';
     for(const name of ['mode','topic','audience','duration','structure','reference','context','model'])if(request[name]!==undefined)ui(name).value=request[name];
+    if(!ui('model').value&&caps)ui('model').value=caps.default_model;
     for(const [key,id] of Object.entries(profileFields))ui(id).value=request[key]||'';
     if(request.mode==='plan')ui('mode').value='profile';
     if(request.mode==='topic'&&request.ip_name===undefined&&request.variant_count!==3)ui('mode').value='profile';
     ui('prefix').value=request.prefix_prompt||'';
     promptFields.forEach((id,index)=>{ui(id).value=request.variant_prompts?.[index]||'';});
     ui('prompt-options').open=!!request.variant_prompts?.some(Boolean);
+    if(!('_profile' in request)){
+      const settings=settingsForProfile();
+      const key=settings.ip_name.normalize('NFKC').toLocaleLowerCase();
+      const match=savedProfiles.get(key);
+      if(match&&JSON.stringify(match.settings)===JSON.stringify(settings))profileLink={key,revision:match.revision};
+      ui('profile-select').value=profileLink?.key||'';
+    }
     modeChanged();
   }
   function modeChanged(){
@@ -42,9 +168,12 @@
     ui('reference').required=mode==='rewrite';
     ui('reference-label').textContent=mode==='rewrite'?'参考文案（必填）':'参考文案（选填）';
     if(mode==='rewrite')ui('extra').open=true;
-    controls();remember();
+    controls();showProfileState();remember();
   }
   function controls(){
+    ui('profile-select').disabled=profileBusy||submitting||initializing;
+    ui('profile-save').disabled=profileBusy||submitting||initializing||!caps;
+    ui('profile-new').disabled=profileBusy||submitting||initializing;
     ui('generate').disabled=submitting||initializing||!caps;
     ui('connect').disabled=connectBusy||initializing||!caps;
     ui('generate').textContent=submitting?'正在提交…':ui('mode').value==='profile'?'生成 10 个选题':'生成三篇口播稿';
@@ -171,7 +300,7 @@
     try{const row=await saving;put(row);if(selected===id){task=row;drawTask(true);}return row;}
     finally{saving=null;ui('title').readOnly=ui('body').readOnly=false;controls();}
   }
-  async function choose(id){if(submitting)return;const epoch=++selectionEpoch;await save();if(epoch!==selectionEpoch)return;newDraft=false;selected=id;drawHistory();remember();const row=await api(`/api/scripts/${id}`);if(selected!==id||epoch!==selectionEpoch)return;task=row;dirty=false;fill(row.request);drawTask(true);error();}
+  async function choose(id){if(submitting)return;const epoch=++selectionEpoch;await save();if(epoch!==selectionEpoch)return;const row=await api(`/api/scripts/${id}`);if(epoch!==selectionEpoch)return;if(!initializing)stashRound();newDraft=false;selected=id;task=row;dirty=false;drawHistory();fill(row.request);drawTask(true);error();}
   async function capabilities(){
     try{
       caps=await api('/api/scripts/capabilities');const previous=ui('model').value;
@@ -189,6 +318,13 @@
       ui('results-heading').scrollIntoView({block:'start'});
     }catch(e){error(e.message);}finally{submitting=false;controls();}
   }
+  ui('profile-save').onclick=storeProfile;
+  ui('profile-select').onchange=event=>switchProfile(event.target.value);
+  ui('profile-new').onclick=()=>switchProfile('',true);
+  window.addEventListener('storage',async event=>{
+    if(event.key!==null&&!event.key.startsWith(profilePrefix))return;
+    try{await loadProfiles();showProfileState();}catch{profileMessage('无法读取 IP 档案。',true);}
+  });
   ui('form').onsubmit=event=>{event.preventDefault();modeChanged();if(ui('form').reportValidity())start();};
   ui('ideas').onchange=()=>{
     if(!task?.ideas)return;
@@ -244,7 +380,7 @@
   ui('use').onclick=async()=>{try{await save();const text=ui('body').value.trim();if(!text)return;newCreation();$('script').value=text;countText();$('script').focus();toast('文案已带入创作页，选择声音和数字人即可生成视频。');}catch(e){error(e.message);}};
   ui('again').onclick=()=>ui('form').requestSubmit();ui('retry').onclick=()=>ui('form').requestSubmit();
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
-  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('mode').value='profile';modeChanged();drawHistory();drawTask();error();ui('ip-name').focus();}catch(e){error(e.message);}};
+  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';modeChanged();drawHistory();drawTask();error();ui('topic').focus();}catch(e){error(e.message);}};
   async function refresh(){
     if(loading||submitting||saving||!caps)return;const epoch=selectionEpoch;loading=true;
     try{
@@ -263,7 +399,9 @@
     try{
       let remembered=null, last=null;
       if(!loaded||!caps){
-        loaded=true;await capabilities();
+        loaded=true;
+        await capabilities();
+        try{await loadProfiles();showProfileState();}catch{profileMessage('无法读取 IP 档案。',true);}
         try{remembered=JSON.parse(localStorage.getItem('ip-agent.script-form')||'null');last=localStorage.getItem('ip-agent.script-selected');}catch{}
         if(!task&&remembered&&last==='')newDraft=true;
       }
@@ -276,6 +414,7 @@
   });
   window.addEventListener('studio-script-reference',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('reference').value=String(event.detail?.text||'').slice(0,12000);ui('topic').value=event.detail?.title||'';ui('mode').value='rewrite';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
   window.addEventListener('studio-script-topic',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;if(event.detail?.fromIpLibrary){
+      stashRound();fill({...blankForm,model:caps?.default_model||blankForm.model,_profile:null});
       for(const id of Object.values(profileFields))ui(id).value='';
       ui('audience').value=String(event.detail.audience||'').slice(0,200);
       ui('context').value=String(event.detail.context||'').slice(0,4000);

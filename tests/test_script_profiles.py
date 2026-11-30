@@ -1,0 +1,37 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
+from script_profiles import profile_router
+
+
+class ProfileTests(unittest.TestCase):
+    def test_workspace_reopen_and_concurrent_edits(self):
+        path = '/api/desktop-script-profiles'
+        settings = dict(ip_name='示例 IP', industry='教育', audience='讲师', strengths='备课',
+                        bio='', prefix_prompt='用短句', variant_prompts=['', '', ''],
+                        mode='plan', duration=90, structure='solution', model='example')
+        with tempfile.TemporaryDirectory() as folder:
+            def open_workspace():
+                app = FastAPI()
+                app.include_router(profile_router(Path(folder)))
+                return TestClient(app)
+
+            with open_workspace() as first:
+                a = first.post(path, json={'settings': settings}).json()
+                first.post(path, json={'settings': {**settings, 'ip_name': '另一个 IP'}}).raise_for_status()
+                self.assertEqual(first.post(path, json={'settings': {**settings, 'topic': '本轮选题'}}).status_code, 422)
+            with open_workspace() as reopened:
+                rows = reopened.get(path).json()
+                self.assertEqual(len(rows), 2)
+                self.assertIn(a, rows)
+                changed = {'settings': {**settings, 'prefix_prompt': '用具体场景开头'}}
+                self.assertEqual(reopened.post(path, json=changed).status_code, 409)
+                changed['expected_revision'] = a['revision']
+                self.assertNotEqual(reopened.post(path, json=changed).json()['revision'], a['revision'])
+                self.assertEqual(reopened.post(path, json=changed).status_code, 409)

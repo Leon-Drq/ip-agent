@@ -13,7 +13,7 @@ from urllib.parse import quote
 from urllib.request import getproxies
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
@@ -490,8 +490,11 @@ class ScriptService:
         router = APIRouter(prefix='/api/scripts')
 
         @router.get('/capabilities')
-        def capabilities():
-            return self.writer.status()
+        def capabilities(request: Request):
+            status = self.writer.status()
+            if getattr(request.app.state, 'desktop_profiles', False):
+                status['profile_storage'] = 'workspace'
+            return status
 
         @router.post('/connection')
         def connection(values: ConnectionInput):
