@@ -127,7 +127,7 @@
           <p id="script-error" class="error-text" role="alert" hidden></p>
         </section>
         <section class="script-panel script-output" aria-labelledby="script-results-heading">
-          <div class="script-output-header"><h2 id="script-results-heading">选题与口播稿</h2><button class="link-button script-new-link" id="script-new" type="button">新一轮创作</button></div>
+          <div class="script-output-header"><h2 id="script-results-heading" tabindex="-1">选题与口播稿</h2><button class="link-button script-new-link" id="script-new" type="button">新一轮创作</button></div>
           <div id="script-empty" class="script-empty"><p>先生成 10 个选题，再勾选想拍的内容。每个选中的题目写一篇完整口播稿。</p></div>
           <div id="script-result" hidden>
             <section id="script-picker" aria-labelledby="script-picker-heading" hidden>
@@ -157,6 +157,7 @@
         </section>
         <section class="script-panel script-records" aria-label="文案记录">
           <div class="script-history-heading"><h2>文案记录</h2><span id="script-history-count">0</span></div><div id="script-history" class="script-history" aria-label="已生成的口播文案"></div>
+          <div id="script-history-status" class="script-hint" role="status"></div>
         </section>
       </div>
     </section>
@@ -360,7 +361,7 @@
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=topic-pick-1" defer></script>
-<script src="/static/script-writing.js?v=ip-profiles-1" defer></script>
+<script src="/static/script-writing.js?v=history-20261202" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=models-20261027" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

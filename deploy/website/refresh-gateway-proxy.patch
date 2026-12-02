@@ -1,0 +1,30 @@
+Website connector fix for the separately installed Windows studio.
+Apply from its root with git apply refresh-gateway-proxy.patch.
+
+--- a/launch_remote.py
++++ b/launch_remote.py
+@@ -41,4 +41,2 @@
+     local=httpx.Client(trust_env=False,timeout=10)
+-    proxies=getproxies()
+-    public=httpx.Client(timeout=10,proxy=proxies.get('https') or proxies.get('all') or None)
+     env=os.environ.copy();env.update(PYTHONUTF8='1',PYTHONIOENCODING='utf-8')
+@@ -74,3 +72,6 @@
+                 try:
+-                    result=public.get(config['worker_url']+'/_auth/status')
++                    # VPNs and system proxies can change while the studio stays open.
++                    proxies=getproxies()
++                    result=httpx.get(config['worker_url']+'/_auth/status', timeout=10,
++                                     proxy=proxies.get('https') or proxies.get('all'), trust_env=False)
+                     if result.status_code!=200 or result.json().get('app')!='avatar-studio-gateway':raise RuntimeError('Connection unavailable')
+@@ -78,4 +79,5 @@
+                     status(state='online',url=config['public_origin'],pid=os.getpid())
+-                except Exception:
++                except Exception as error:
+                     probe_failures+=1
++                    logging.warning('Website health probe failed (%s).',type(error).__name__)
+                     status(state='connecting',pid=os.getpid())
+@@ -89,3 +91,3 @@
+         gateway.should_exit=True;thread.join(timeout=15)
+-        local.close();public.close();status(state='stopped',pid=os.getpid())
++        local.close();status(state='stopped',pid=os.getpid())
+         logging.info('Website connection stopped; local studio stays available.')

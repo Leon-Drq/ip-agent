@@ -300,7 +300,67 @@
     try{const row=await saving;put(row);if(selected===id){task=row;drawTask(true);}return row;}
     finally{saving=null;ui('title').readOnly=ui('body').readOnly=false;controls();}
   }
-  async function choose(id){if(submitting)return;const epoch=++selectionEpoch;await save();if(epoch!==selectionEpoch)return;const row=await api(`/api/scripts/${id}`);if(epoch!==selectionEpoch)return;if(!initializing)stashRound();newDraft=false;selected=id;task=row;dirty=false;drawHistory();fill(row.request);drawTask(true);error();}
+  // Keep recent complete drafts in this tab so a brief relay outage doesn't
+  // interrupt reading. The history list remains authoritative for revisions.
+  const historyDetails=new Map(), detailRequests=new Map();
+  let openingHistory=0, warmingHistory=false, nextWarmAt=0;
+  function cachedDetail(summary){
+    const row=historyDetails.get(summary?.id);
+    if(row&&row.revision===summary.revision&&row.updated_at===summary.updated_at&&row.status===summary.status)return row;
+  }
+  function readDetail(id){
+    const cached=cachedDetail(rows.find(row=>row.id===id));
+    if(cached)return Promise.resolve(cached);
+    if(detailRequests.has(id))return detailRequests.get(id);
+    const request=api('/api/scripts/'+encodeURIComponent(id)).then(row=>{
+      if(row.status==='completed'){
+        historyDetails.delete(id);
+        historyDetails.set(id,row);
+        if(historyDetails.size>16)historyDetails.delete(historyDetails.keys().next().value);
+      }
+      return row;
+    }).finally(()=>detailRequests.delete(id));
+    detailRequests.set(id,request);
+    return request;
+  }
+  async function warmHistory(){
+    if(warmingHistory||Date.now()<nextWarmAt)return;
+    warmingHistory=true;
+    try{
+      for(const row of rows.filter(r=>r.status==='completed').slice(0,4)){
+        if(state.route!=='scripts')break;
+        await readDetail(row.id);
+      }
+    }catch{nextWarmAt=Date.now()+30000;}
+    finally{warmingHistory=false;}
+  }
+  async function choose(id,fromClick=false){
+    if(submitting)return;
+    const epoch=++selectionEpoch;
+    openingHistory=epoch;
+    const notice=ui('history-status');
+    notice.textContent=fromClick?'正在打开文案…':'';
+    try{
+      await save();
+      if(epoch!==selectionEpoch)return;
+      const row=await readDetail(id);
+      if(epoch!==selectionEpoch)return;
+      if(dirty)throw new Error('当前稿件有新的修改，请保存后再打开记录。');
+      if(!initializing)stashRound();
+      newDraft=false;selected=id;task=row;dirty=false;
+      drawHistory();fill(row.request);drawTask(true);error();
+      if(fromClick){
+        const target=row.status==='completed'?ui('title'):ui('results-heading');
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+      }
+      notice.textContent='';
+    }catch(e){
+      if(epoch!==selectionEpoch)return;
+      notice.textContent='未能打开文案。'+e.message+' 可再次点击这条记录重试。';
+      if(!fromClick)throw e;
+    }finally{if(openingHistory===epoch)openingHistory=0;}
+  }
   async function capabilities(){
     try{
       caps=await api('/api/scripts/capabilities');const previous=ui('model').value;
@@ -373,7 +433,7 @@
     try{error();await save(Number(button.dataset.index));ui('title').focus({preventScroll:true});}
     catch(e){error(e.message);toast(e.message);}
   };
-  ui('history').onclick=event=>{const button=event.target.closest('[data-script-id]');if(button)choose(button.dataset.scriptId).catch(e=>error(e.message));};
+  ui('history').onclick=event=>{const button=event.target.closest('[data-script-id]');if(button)choose(button.dataset.scriptId,true);};
   ui('save').onclick=()=>save().then(()=>toast('口播文案已保存。')).catch(e=>error(e.message));
   ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(ui('body').value);toast('口播文案已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
   ui('download').onclick=async()=>{try{await save();const link=document.createElement('a');link.href=`/api/scripts/${selected}/export`;link.download='';link.click();}catch(e){error(e.message);}};
@@ -382,13 +442,13 @@
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
   ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';modeChanged();drawHistory();drawTask();error();ui('topic').focus();}catch(e){error(e.message);}};
   async function refresh(){
-    if(loading||submitting||saving||!caps)return;const epoch=selectionEpoch;loading=true;
+    if(loading||submitting||saving||openingHistory)return;const epoch=selectionEpoch;loading=true;
     try{
-      const list=await api('/api/scripts');if(epoch!==selectionEpoch||submitting)return;rows=list;drawHistory();
+      const list=await api('/api/scripts');if(epoch!==selectionEpoch||submitting)return;rows=list;drawHistory();void warmHistory();
       if(!selected&&!newDraft&&rows.length){let last='';try{last=localStorage.getItem('ip-agent.script-selected');}catch{}await choose(rows.some(r=>r.id===last)?last:rows[0].id);return;}
       const row=rows.find(r=>r.id===selected);
       if(row&&(!task||row.updated_at!==task.updated_at||row.status!==task.status||row.revision!==task.revision)){
-        const id=selected,next=await api(`/api/scripts/${selected}`);if(id!==selected||epoch!==selectionEpoch||dirty||saving||(task?.id===id&&task.revision>next.revision))return;
+        const id=selected,next=await readDetail(id);if(id!==selected||epoch!==selectionEpoch||dirty||saving||(task?.id===id&&task.revision>next.revision))return;
         const load=task?.status!=='completed'||task?.revision!==next.revision;task=next;drawTask(load);
       }
     }catch(e){error(e.message);}finally{loading=false;}
