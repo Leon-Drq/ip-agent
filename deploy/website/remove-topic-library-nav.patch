@@ -1,0 +1,10 @@
+--- a/static/studio.html
++++ b/static/studio.html
+@@ -46,7 +46,6 @@
+     <a href="#dashboard" data-route="dashboard"><svg><use href="#i-home"/></svg>工作台</a>
+     <a href="#avatars" data-route="avatars"><svg><use href="#i-person"/></svg>数字人克隆<span id="avatar-count" class="nav-count">0</span></a>
+     <a href="#voices" data-route="voices"><svg><use href="#i-mic"/></svg>语音克隆<span id="voice-count" class="nav-count">0</span></a>
+-    <a href="#topics" data-route="topics"><svg><use href="#i-document"/></svg>IP 选题库</a>
+     <a href="#scripts" data-route="scripts"><svg><use href="#i-document"/></svg>口播文案</a>
+     <a href="#extract" data-route="extract"><svg><use href="#i-document"/></svg>视频文案提取</a>
+     <a href="#create" data-route="create"><svg><use href="#i-video"/></svg>数字人视频</a>
