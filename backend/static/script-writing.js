@@ -140,6 +140,9 @@
   function fill(request){
     profileLink=savedProfiles.has(request._profile?.key)?request._profile:null;
     ui('profile-select').value=profileLink?.key||'';
+    if(!caps&&request.model&&![...ui('model').options].some(option=>option.value===request.model)){
+      ui('model').add(new Option(request.model,request.model));
+    }
     for(const name of ['mode','topic','audience','duration','structure','reference','context','model'])if(request[name]!==undefined)ui(name).value=request[name];
     if(!ui('model').value&&caps)ui('model').value=caps.default_model;
     for(const [key,id] of Object.entries(profileFields))ui(id).value=request[key]||'';
@@ -361,14 +364,34 @@
       if(!fromClick)throw e;
     }finally{if(openingHistory===epoch)openingHistory=0;}
   }
-  async function capabilities(){
+  let capabilityRequest=null, retryCapabilitiesAt=0;
+  function serviceProblem(outdated){
+    caps=null;
+    retryCapabilitiesAt=Date.now()+(outdated?30000:5000);
+    const message=outdated?'口播文案后台尚未更新，请按上方提示重新打开工作室。':'正在等待口播文案服务，连接恢复后即可生成。';
+    ui('backend-notice').hidden=!outdated;
+    ui('service-notice').textContent=message;
+    ui('service-notice').hidden=false;
+    ui('key-status').textContent=message;
+    controls();
+  }
+  function capabilities(){
+    if(!capabilityRequest){
+      capabilityRequest=loadCapabilities().finally(()=>{capabilityRequest=null;controls();});
+    }
+    return capabilityRequest;
+  }
+  async function loadCapabilities(){
     try{
-      caps=await api('/api/scripts/capabilities');const previous=ui('model').value;
-      if((caps.version||1)<4){const outdated=new Error();outdated.status=404;throw outdated;}
-      ui('backend-notice').hidden=true;error();
+      const response=await api('/api/scripts/capabilities',{cache:'no-store'});
+      if((response.version||1)<4){serviceProblem(true);return;}
+      caps=response;
+      const previous=ui('model').value;
+      ui('backend-notice').hidden=true;
+      ui('service-notice').hidden=true;
       ui('model').replaceChildren(...caps.models.map(m=>new Option(m.name,m.id)));ui('model').value=caps.models.some(m=>m.id===previous)?previous:caps.default_model;
       ui('key-status').textContent=caps.message;ui('connection').open=!caps.configured;
-    }catch(e){caps=null;const outdated=e.status===404;ui('backend-notice').hidden=!outdated;const message=outdated?'口播文案后台尚未加载，请按上方提示重新打开本地启动程序，再检查连接。':'暂时无法连接口播文案服务，请检查后台电脑是否在线。';ui('key-status').textContent=message;error(message);}
+    }catch(e){serviceProblem(e.status===404);}
   }
   async function start(){
     if(submitting)return;++selectionEpoch;submitting=true;controls();error();
@@ -421,7 +444,10 @@
     finally{connectBusy=false;controls();}
   };
   ui('check-backend').onclick=async()=>{ui('check-backend').disabled=true;try{await capabilities();if(caps)await refresh();}finally{ui('check-backend').disabled=false;controls();}};
-  for(const name of ['mode','topic','audience','duration','structure','reference','context','model','prefix',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',modeChanged);
+  for(const name of ['mode','topic','audience','duration','structure','reference','context','model','prefix',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
+    if(!task&&!newDraft){newDraft=true;++selectionEpoch;}
+    modeChanged();
+  });
   for(const name of ['title','body'])ui(name).oninput=()=>{
     dirty=true;controls();
     const preview=ui('candidates').querySelector(name==='title'?'.chosen h3':'.chosen .script-candidate-body');
@@ -441,17 +467,29 @@
   ui('again').onclick=()=>ui('form').requestSubmit();ui('retry').onclick=()=>ui('form').requestSubmit();
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
   ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';modeChanged();drawHistory();drawTask();error();ui('topic').focus();}catch(e){error(e.message);}};
+  let lastListError='';
+  function historyRefreshError(message){
+    const status=ui('history-status');
+    if(!status.textContent||status.textContent===lastListError)status.textContent=message;
+    lastListError=message;
+  }
   async function refresh(){
     if(loading||submitting||saving||openingHistory)return;const epoch=selectionEpoch;loading=true;
     try{
-      const list=await api('/api/scripts');if(epoch!==selectionEpoch||submitting)return;rows=list;drawHistory();void warmHistory();
+      const list=await api('/api/scripts');if(epoch!==selectionEpoch||submitting)return;
+      historyRefreshError('');rows=list;drawHistory();void warmHistory();
       if(!selected&&!newDraft&&rows.length){let last='';try{last=localStorage.getItem('ip-agent.script-selected');}catch{}await choose(rows.some(r=>r.id===last)?last:rows[0].id);return;}
       const row=rows.find(r=>r.id===selected);
       if(row&&(!task||row.updated_at!==task.updated_at||row.status!==task.status||row.revision!==task.revision)){
         const id=selected,next=await readDetail(id);if(id!==selected||epoch!==selectionEpoch||dirty||saving||(task?.id===id&&task.revision>next.revision))return;
         const load=task?.status!=='completed'||task?.revision!==next.revision;task=next;drawTask(load);
       }
-    }catch(e){error(e.message);}finally{loading=false;}
+    }catch(e){
+      if(epoch===selectionEpoch){
+        historyRefreshError('文案记录暂时无法更新。'+e.message);
+        if(caps&&(e.status===503||e instanceof TypeError))serviceProblem(false);
+      }
+    }finally{loading=false;}
   }
   let loaded=false;
   window.addEventListener('studio-route',async event=>{
@@ -483,7 +521,19 @@
     }
     ui('topic').value=String(event.detail?.topic||'').slice(0,500);ui('reference').value=String(event.detail?.reference||'').slice(0,12000);ui('mode').value='topic';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
   window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-  async function poll(){if(state.route==='scripts'&&!initializing&&!document.hidden)await refresh();setTimeout(poll,2300);}
+  async function poll(){
+    try{
+      if(state.route==='scripts'&&!initializing&&!document.hidden){
+        if(!caps&&Date.now()>=retryCapabilitiesAt){
+          await capabilities();
+          if(caps?.profile_storage==='workspace'){
+            try{await loadProfiles();showProfileState();}catch{profileMessage('无法读取 IP 档案。',true);}
+          }
+        }
+        await refresh();
+      }
+    }finally{setTimeout(poll,2300);}
+  }
   drawTask();drawHistory();poll();
   if(state.route==='scripts')window.dispatchEvent(new CustomEvent('studio-route',{detail:'scripts'}));
 })();

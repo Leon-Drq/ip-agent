@@ -1,0 +1,68 @@
+// Run with Playwright and Chromium. An optional studio URL tests its deployed UI.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+(async () => {
+  const url = process.argv[2];
+  const origin = url || 'http://127.0.0.1';
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN,
+    ...(url?.startsWith('https:') && process.env.TEST_PROXY
+      ? {proxy: {server: process.env.TEST_PROXY}} : {})
+  });
+  try {
+    const page = await browser.newPage();
+    let online = false;
+    let submissions = 0;
+    let input;
+    const model = 'google/gemini-3.1-pro-preview';
+    const draft = {id:'test-history', status:'completed', revision:1, title:'旧稿', script:'旧正文',
+      created_at:'2026-01-01', updated_at:'2026-01-01', request:{ip_name:'旧档案', mode:'plan'}};
+    await page.route('**/*', route => {
+      const request = route.request();
+      const {pathname, origin: requestOrigin} = new URL(request.url());
+      if (requestOrigin !== origin) return route.abort();
+      if (pathname.startsWith('/api/scripts')) {
+        if (!online) return route.fulfill({status:503, json:{detail:'工作室离线'}});
+        if (pathname.endsWith('/capabilities')) return url ? route.continue()
+          : route.fulfill({json:{configured:true, version:4, models:[{id:model,name:'测试模型'}], default_model:model}});
+        if (pathname === '/api/scripts' && request.method() === 'POST') {
+          submissions++;
+          input = request.postDataJSON();
+          return route.fulfill({json:{id:'test-plan', status:'choosing', revision:1, request:input,
+            title:'本轮选题', created_at:'2026-01-02', ideas:Array.from({length:10},(_,i)=>({topic:'选题'+i, angle:'测试角度'}))}});
+        }
+        return route.fulfill({json: pathname === '/api/scripts' ? [draft] : draft});
+      }
+      if (request.method() !== 'GET') return route.abort();
+      if (url) return route.continue();
+      const staticDir = path.resolve(__dirname, '../backend/static');
+      if (pathname === '/') return route.fulfill({path:path.join(staticDir,'studio.html')});
+      if (pathname.startsWith('/static/')) return route.fulfill({path:path.join(staticDir,pathname.slice(8))});
+      return route.fulfill({json: pathname === '/api/health' ? {ready:true} : []});
+    });
+    await page.goto(origin+'/#scripts', {waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>!document.querySelector('#script-profile-select').disabled);
+    const generate = page.locator('#script-generate');
+    assert.equal(await generate.isDisabled(), true);
+    assert.equal(await page.locator('#script-service-notice').isVisible(), true);
+    await page.locator('#script-ip-name').fill('恢复测试');
+    await page.locator('#script-prefix').fill('保留当前提示词');
+    online = true;
+    await page.waitForFunction(()=>!document.querySelector('#script-generate').disabled, null, {timeout:16000});
+    await page.locator('[data-script-id="test-history"]').waitFor();
+    assert.equal(await page.locator('#script-ip-name').inputValue(), '恢复测试');
+    assert.equal(await page.locator('#script-prefix').inputValue(), '保留当前提示词');
+    assert.equal(await page.locator('#script-error').isVisible(), false);
+    assert.equal(await page.locator('#script-service-notice').isVisible(), false);
+    assert.equal(submissions, 0);
+    await generate.click();
+    await page.waitForFunction(()=>document.querySelectorAll('#script-ideas input').length===10);
+    assert.equal(submissions, 1);
+    assert.equal(input.mode, 'plan');
+    assert.equal(input.ip_name, '恢复测试');
+    assert.equal(input.prefix_prompt, '保留当前提示词');
+    console.log('PASS: reconnected without reload, preserved form, generated 10 fixture topics on a single click');
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error.message);process.exitCode=1;});
