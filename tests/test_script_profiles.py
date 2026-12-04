@@ -35,3 +35,21 @@ class ProfileTests(unittest.TestCase):
                 changed['expected_revision'] = a['revision']
                 self.assertNotEqual(reopened.post(path, json=changed).json()['revision'], a['revision'])
                 self.assertEqual(reopened.post(path, json=changed).status_code, 409)
+
+    def test_old_spoken_editor_preserves_article_preferences(self):
+        spoken = dict(ip_name='测试', industry='教育', audience='教师', strengths='', bio='',
+                      prefix_prompt='用短句', variant_prompts=['', '', ''], mode='plan',
+                      duration=60, structure='solution', model='example')
+        article = dict(mode='topic', article_length=800, prefix_prompt='分段展开',
+                       structure='explain', model='example', trend_mode=False)
+        path = '/api/desktop-script-profiles'
+        with tempfile.TemporaryDirectory() as folder:
+            app = FastAPI()
+            app.include_router(profile_router(Path(folder)))
+            with TestClient(app) as client:
+                initial = client.post(path, json={'settings': {**spoken, 'article_writing': article}})
+                initial.raise_for_status()
+                result = client.post(path, json={'expected_revision': initial.json()['revision'],
+                                                 'settings': {**spoken, 'duration': 90}})
+                result.raise_for_status()
+                self.assertEqual(result.json()['settings']['article_writing'], article)

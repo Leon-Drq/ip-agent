@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=trend-mode-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=wechat-articles-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
 </head>
 <body>
@@ -43,6 +43,7 @@
     <a href="#avatars" data-route="avatars"><svg><use href="#i-person"/></svg>数字人克隆<span id="avatar-count" class="nav-count">0</span></a>
     <a href="#voices" data-route="voices"><svg><use href="#i-mic"/></svg>语音克隆<span id="voice-count" class="nav-count">0</span></a>
     <a href="#scripts" data-route="scripts"><svg><use href="#i-document"/></svg>口播文案</a>
+    <a href="#articles" data-route="articles"><svg><use href="#i-document"/></svg>公众号文章</a>
     <a href="#extract" data-route="extract"><svg><use href="#i-document"/></svg>视频文案提取</a>
     <a href="#create" data-route="create"><svg><use href="#i-video"/></svg>数字人视频</a>
     <a href="#remix" data-route="remix"><svg><use href="#i-remix"/></svg>爆款视频复刻</a>
@@ -174,6 +175,106 @@
         <section class="script-panel script-records" aria-label="文案记录">
           <div class="script-history-heading"><h2>文案记录</h2><span id="script-history-count">0</span></div><div id="script-history" class="script-history" aria-label="已生成的口播文案"></div>
           <div id="script-history-status" class="script-hint" role="status"></div>
+        </section>
+      </div>
+    </section>
+    <section class="page" id="page-articles" aria-label="公众号文章" hidden>
+      <div class="page-heading"><div><span class="eyebrow">WECHAT ARTICLES</span><h1>公众号文章</h1></div></div>
+      <div id="article-backend-notice" class="script-backend-notice" role="status" hidden><strong>本地后台需要更新</strong><p>请更新当前工作室或重新打开桌面应用，再检查连接。</p><button id="article-check-backend" class="button" type="button">已重新打开，检查连接</button></div>
+      <div class="script-workflow">
+        <section class="script-panel" aria-labelledby="article-profile-heading">
+          <div class="script-profile-bar">
+            <h2 id="article-profile-heading">IP 资料</h2>
+            <label for="article-profile-select">IP 档案</label>
+            <select id="article-profile-select"><option value="">新建 / 未归档 IP</option></select>
+            <button class="button" id="article-profile-save" type="button">保存此 IP</button>
+            <button class="link-button" id="article-profile-new" type="button">新建 IP</button>
+          </div>
+          <div class="script-profile-fields">
+            <div><label for="article-ip-name">IP 名称</label><input id="article-ip-name" form="article-form" maxlength="120" placeholder="例如：大薇姐"></div>
+            <div><label for="article-industry">行业</label><input id="article-industry" form="article-form" maxlength="200" placeholder="例如：海外企业服务"></div>
+            <div><label for="article-audience">服务人群</label><input id="article-audience" form="article-form" maxlength="200" placeholder="你主要服务哪些人？"></div>
+            <div><label for="article-strengths">个人优势</label><textarea id="article-strengths" form="article-form" rows="2" maxlength="1500" placeholder="你最擅长解决什么问题？"></textarea></div>
+            <div><label for="article-bio">个人介绍</label><textarea id="article-bio" form="article-form" rows="2" maxlength="2000" placeholder="你的经历、业务或表达风格"></textarea></div>
+          </div>
+          <p id="article-profile-status" class="script-hint" role="status">档案和常用生成设置保存在当前浏览器。</p>
+        </section>
+        <section class="script-panel" aria-labelledby="article-settings-heading">
+          <h2 id="article-settings-heading">生成设置</h2>
+          <form id="article-form">
+            <div class="script-brief-fields">
+              <div><label for="article-prefix">前置提示词（选填）</label><textarea id="article-prefix" rows="2" maxlength="4000" placeholder="例如：写给第一次接触 AI 的读者，用一个具体例子讲清原理。"></textarea></div>
+              <div><label for="article-topic" id="article-topic-label">本次选题方向（选填）</label><textarea id="article-topic" rows="2" maxlength="500" placeholder="可缩小范围，例如：第一次去迪拜注册公司"></textarea></div>
+            </div>
+            <div class="script-setting-fields">
+              <div><label for="article-mode">生成方式</label><select id="article-mode"><option value="profile">先选题，再写稿</option><option value="topic">直接写一篇文章</option><option value="rewrite">改写参考文章</option></select></div>
+              <div><label for="article-length">目标篇幅</label><select id="article-length"><option value="800">约 800 字</option><option value="1500" selected>约 1500 字</option><option value="2500">约 2500 字</option></select></div>
+              <div><label for="article-structure">文章类型</label><select id="article-structure"><option value="insight">观点分析</option><option value="solution">实用指南</option><option value="story">故事叙事</option><option value="explain">科普解读</option><option value="product">产品观察</option></select></div>
+              <div><label for="article-model">写作模型</label><select id="article-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
+            </div>
+            <fieldset id="article-sources" class="script-sources">
+              <legend>选题类型</legend>
+              <div class="script-source-options"><label><input id="article-trend-mode" type="checkbox" aria-controls="article-trend-options"> 实时热点型 IP</label></div>
+              <small id="article-trend-hint">常规选题，只根据 IP 资料和本轮方向策划。</small>
+              <details id="article-trend-options" class="script-disclosure" hidden>
+                <summary>补充热点来源（可选）</summary>
+                <div class="script-source-options">
+                <label><input type="checkbox" value="aihot"> AIHOT 精选</label>
+                <label><input type="checkbox" value="x"> X 帖子</label>
+                <label><input type="checkbox" value="youtube"> YouTube 科技频道</label>
+                <label><input type="checkbox" value="hn"> Hacker News 热议</label>
+              </div>
+                <small>X 帖子取自 Hacker News 分享，YouTube 取自 Google DeepMind、Two Minute Papers 和 Fireship。</small>
+              </details>
+            </fieldset>
+            <details id="article-extra" class="script-disclosure"><summary>参考文章与补充信息</summary>
+              <div class="script-brief-fields"><div><label for="article-reference" id="article-reference-label">参考文章（选填）</label><textarea id="article-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文章"></textarea></div>
+                <div><label for="article-context">补充信息（选填）</label><textarea id="article-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
+            </details>
+          </form>
+          <div class="script-submit-row">
+            <details id="article-connection" class="script-disclosure"><summary>OpenRouter 设置</summary>
+              <span id="article-key-status" class="script-key-status">正在读取连接状态…</span>
+              <form id="article-connection-form"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">获取 OpenRouter API Key</a><label for="article-key">API Key</label><input type="password" id="article-key" autocomplete="off" placeholder="sk-or-…" required minlength="20" maxlength="1000"><p id="article-connect-error" class="error-text" role="alert" hidden></p><button type="submit" class="button" id="article-connect">保存并验证连接</button></form>
+            </details>
+            <p class="script-hint">提示词和创作资料发送至 OpenRouter，按实际用量计费。</p>
+            <button class="button dark" id="article-generate" form="article-form" type="submit">生成 10 个选题</button>
+          </div>
+          <p id="article-service-notice" class="script-hint" role="status" hidden></p>
+          <p id="article-error" class="error-text" role="alert" hidden></p>
+        </section>
+        <section class="script-panel script-output" aria-labelledby="article-results-heading">
+          <div class="script-output-header"><h2 id="article-results-heading" tabindex="-1">选题与文章</h2><button class="link-button script-new-link" id="article-new" type="button">新一轮创作</button></div>
+          <div id="article-empty" class="script-empty"><p>先生成 10 个选题，再勾选想写的内容。每个选中的题目写一篇完整文章。</p></div>
+          <div id="article-result" hidden>
+            <section id="article-picker" aria-labelledby="article-picker-heading" hidden>
+              <div class="script-pick-header"><h3 id="article-picker-heading">勾选想写的选题</h3><button class="link-button" id="article-pick-all" type="button">全选未成稿选题</button></div>
+              <div id="article-ideas" class="script-ideas"></div>
+              <div class="script-picker-actions">
+                <span id="article-pick-count" role="status"></span>
+                <button id="article-write" type="button" class="button dark" disabled>生成所选文章</button>
+              </div>
+              <p id="article-pick-message" class="error-text" role="alert" hidden></p>
+            </section>
+            <div id="article-progress" class="script-progress" role="status" aria-live="polite" hidden><strong id="article-progress-label">正在生成</strong><p class="script-hint">可以切换页面，生成结果会保存在这里。</p><div class="script-progress-bar" aria-hidden="true"></div><button id="article-cancel" class="link-button" type="button">停止等待</button></div>
+            <div id="article-failure" hidden><p id="article-failure-message" class="error-text" role="alert"></p><button id="article-retry" class="button" type="button">重新生成</button></div>
+            <div id="article-document" class="script-document" hidden>
+              <div id="article-comparison" hidden>
+                <div id="article-candidates" class="script-candidates" role="group" aria-label="本轮文章"></div>
+                <h3 id="article-editor-heading" class="script-editor-heading"></h3>
+              </div>
+              <label for="article-title">标题</label><input id="article-title" maxlength="120"><label for="article-body">文章正文</label><textarea id="article-body" maxlength="8000" rows="13"></textarea>
+              <div class="script-output-meta"><span id="article-count">0 字</span><span id="article-save-state" aria-live="polite"></span></div>
+              <div class="script-actions"><button id="article-copy" class="button dark" type="button">复制全文</button><button id="article-save" class="button" type="button">保存修改</button><button id="article-download" class="button" type="button">下载 TXT</button><button id="article-again" class="button" type="button">再写一篇</button></div>
+              <p id="article-result-model" class="script-hint"></p>
+              <details class="script-variants"><summary>其他标题与导语</summary><h3>备选标题</h3><div id="article-titles"></div><h3>备选导语</h3><div id="article-hooks"></div></details>
+              <div id="article-notes-wrap" hidden><h3>发布前核对</h3><div id="article-notes" class="script-notes"></div></div>
+            </div>
+          </div>
+        </section>
+        <section class="script-panel script-records" aria-label="文章记录">
+          <div class="script-history-heading"><h2>文章记录</h2><span id="article-history-count">0</span></div><div id="article-history" class="script-history" aria-label="已生成的公众号文章"></div>
+          <div id="article-history-status" class="script-hint" role="status"></div>
         </section>
       </div>
     </section>
@@ -376,8 +477,8 @@
 <script src="/static/speech-controls.js?v=models-20261027" defer></script>
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
-<script src="/static/studio.js?v=topic-pick-1" defer></script>
-<script src="/static/script-writing.js?v=trend-mode-1" defer></script>
+<script src="/static/studio.js?v=wechat-articles-1" defer></script>
+<script src="/static/script-writing.js?v=wechat-articles-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=models-20261027" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

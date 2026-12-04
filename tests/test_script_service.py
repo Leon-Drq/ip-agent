@@ -68,6 +68,42 @@ class ScriptTests(unittest.TestCase):
         self.service.process(row['id'])
         return self.client.get('/api/scripts/' + row['id']).json()
 
+    def test_article_plan_drafts_and_separate_history(self):
+        legacy = self.create().json()
+        old_request = legacy['request'].copy()
+        old_request.pop('content_kind')
+        old_request.pop('article_length')
+        self.service.update(legacy['id'], request=old_request)
+        self.content = json.dumps({'ideas': [{'topic': f'问题{i}', 'angle': f'角度{i}'} for i in range(10)]})
+        row = self.create(request_id='b'*32, content_kind='article', mode='plan',
+                          article_length=2500, structure='explain', prefix_prompt='面向入门读者').json()
+        sid = row['id']
+        self.service.process(sid)
+        planned = self.service.get(sid)
+        self.assertEqual(planned['status'], 'choosing')
+        self.assertIn('微信公众号选题', json.loads(self.calls[-1].content)['messages'][0]['content'])
+        action = {'revision': planned['revision'], 'indices': [2, 7]}
+        path = '/api/scripts/' + sid
+        wrong = {**row['request'], 'content_kind': 'spoken'}
+        self.assertEqual(self.client.post(path+'/write', json={**action, 'settings': wrong}).status_code, 400)
+        self.assertEqual(self.client.post(path+'/write', json=action).status_code, 200)
+        self.content = json.dumps(RESULT)
+        self.service.process(sid)
+        final = self.client.get(path).json()
+        self.assertEqual([d['idea_index'] for d in final['drafts']], [2, 7])
+        payload = json.loads(self.calls[-1].content)
+        self.assertEqual(payload['response_format']['json_schema']['name'], 'wechat_article')
+        self.assertIn('微信公众号编辑', payload['messages'][0]['content'])
+        brief = json.loads(payload['messages'][-1]['content'])
+        self.assertEqual((brief['article_length'], brief['structure'], brief['topic']), (2500, '科普解读', '问题7'))
+        self.assertNotIn('duration', brief)
+        self.assertEqual([r['id'] for r in self.client.get('/api/scripts').json()], [legacy['id']])
+        self.assertEqual([r['id'] for r in self.client.get('/api/scripts?kind=article').json()], [sid])
+        self.assertEqual(len(self.client.get('/api/scripts?kind=all').json()), 2)
+        edit = {'revision': final['revision'], 'title':'新标题', 'script':'编辑后的第一段。\n\n第二段。'}
+        self.assertEqual(self.client.put(path, json=edit).status_code, 200)
+        self.assertEqual(self.client.get(path+'/export').text, edit['title']+'\n\n'+edit['script']+'\n')
+
     def test_invalid_inputs_and_missing_credentials_do_not_submit(self):
         self.assertEqual(self.create(topic='   ').status_code, 422)
         self.assertEqual(self.create(mode='rewrite', reference='').status_code, 422)

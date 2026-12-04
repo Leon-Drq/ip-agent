@@ -1,9 +1,17 @@
 'use strict';
-(() => {
-  const ui = id => document.getElementById('script-' + id);
+for (const route of ['scripts', 'articles']) initializeWritingPage(route);
+
+function initializeWritingPage(route) {
+  const article = route === 'articles';
+  const medium = article ? '公众号文章' : '口播文案';
+  const draftName = article ? '文章' : '口播稿';
+  const prefix = article ? 'article' : 'script';
+  const storage = 'ip-agent.' + prefix;
+  const sizeField = article ? 'article_length' : 'duration';
+  const ui = id => document.getElementById(prefix + '-' + id);
   if (!ui('form')) return;
   const names = {queued:'等待生成',running:'正在生成',choosing:'待选题',completed:'已保存',failed:'生成失败',cancelled:'已停止'};
-  const promptFields = ['prompt-a','prompt-b','prompt-c'];
+  const promptFields = article ? [] : ['prompt-a','prompt-b','prompt-c'];
   const profileFields = {ip_name:'ip-name', industry:'industry', strengths:'strengths', bio:'bio'};
   const letters = ['A','B','C'];
   const sourceNames={news:'相关新闻',aihot:'AIHOT',x:'X',youtube:'YouTube',hn:'Hacker News'};
@@ -15,7 +23,7 @@
     return JSON.stringify(normalized,Object.keys(normalized).sort());
   }
   const profilePrefix='ip-agent.script-profile.v1:';
-  const roundPrefix='ip-agent.script-round.v1:';
+  const roundPrefix=storage+'-round.v1:';
   const savedProfiles=new Map();
   let profileLink=null, profileBusy=false;
   let caps=null, rows=[], selected=null, task=null, loading=false, submitting=false, saving=null, dirty=false, historyKey='', connectBusy=false, newDraft=false, selectionEpoch=0, initializing=true;
@@ -25,9 +33,9 @@
     return {...values(false),topic_sources:chosenSources(),trend_mode:ui('trend-mode').checked,
       variant_prompts:promptFields.map(id=>ui(id).value.trim()),_profile:profileLink};
   }
-  function remember(){try{localStorage.setItem('ip-agent.script-form',JSON.stringify(currentForm()));localStorage.setItem('ip-agent.script-selected',selected||'');}catch{}}
+  function remember(){try{localStorage.setItem(storage+'-form',JSON.stringify(currentForm()));localStorage.setItem(storage+'-selected',selected||'');}catch{}}
   function values(withId=true){
-    const result={mode:ui('mode').value,topic:ui('topic').value.trim(),audience:ui('audience').value.trim(),duration:Number(ui('duration').value),structure:ui('structure').value,reference:ui('reference').value.trim(),context:ui('context').value.trim(),model:ui('model').value};
+    const result={mode:ui('mode').value,topic:ui('topic').value.trim(),audience:ui('audience').value.trim(),[sizeField]:Number(ui(article?'length':'duration').value),structure:ui('structure').value,reference:ui('reference').value.trim(),context:ui('context').value.trim(),model:ui('model').value};
     result.prefix_prompt=ui('prefix').value.trim();
     for(const [key,id] of Object.entries(profileFields))result[key]=ui(id).value.trim();
     const planning=result.mode==='profile';
@@ -37,19 +45,37 @@
       if(sources.length)result.topic_sources=sources;
     }
     if(planning)result.mode='plan';
-    result.variant_count=planning?1:3;
+    if(article)result.content_kind='article';
+    result.variant_count=article||planning?1:3;
     result.variant_prompts=planning?[]:promptFields.map(id=>ui(id).value.trim());
     if(withId)result.request_id=crypto.randomUUID().replace(/-/g,'');
     return result;
   }
-  const blankForm={mode:'plan',topic:'',audience:'',duration:60,structure:'insight',reference:'',context:'',
+  const blankForm={mode:'plan',topic:'',audience:'',[sizeField]:article?1500:60,structure:'insight',reference:'',context:'',
     model:ui('model').value,ip_name:'',industry:'',strengths:'',bio:'',prefix_prompt:'',variant_prompts:[]};
   function settingsForProfile(){
     const form=currentForm();
-    const keys=['ip_name','industry','audience','strengths','bio','prefix_prompt','variant_prompts','mode','duration','structure','model'];
+    const keys=['ip_name','industry','audience','strengths','bio','prefix_prompt','mode',sizeField,'structure','model'];
+    if(!article)keys.push('variant_prompts');
     if(form.topic_sources.length)keys.push('topic_sources');
     keys.push('trend_mode');
     return Object.fromEntries(keys.map(key=>[key,form[key]]));
+  }
+  function writingSettings(record) {
+    const {article_writing, ...spoken} = record;
+    if (!article) return spoken;
+    const {ip_name, industry, audience, strengths, bio, model, topic_sources, trend_mode} = spoken;
+    const preferences = article_writing ? {topic_sources:[], ...article_writing} : {topic_sources, trend_mode};
+    return {ip_name, industry, audience, strengths, bio, model, mode:'plan', article_length:1500,
+      structure:'insight', prefix_prompt:'', ...preferences};
+  }
+  function profilePayload(current, previous) {
+    if (!article) return previous?.article_writing ? {...current, article_writing:previous.article_writing} : current;
+    const {ip_name, industry, audience, strengths, bio, ...preferences} = current;
+    const spoken = previous || {mode:'plan', duration:60, structure:'insight', prefix_prompt:'',
+      model:current.model, variant_prompts:['','','']};
+    return {...spoken, ip_name, industry, audience, strengths, bio,
+      article_writing:{...preferences,topic_sources:preferences.topic_sources||[]}};
   }
   function profileMessage(text,problem=false){
     ui('profile-status').textContent=text;
@@ -61,7 +87,7 @@
     if(record&&record.revision!==profileLink.revision){
       profileMessage('另一窗口已更新这份档案。重新选择可载入最新版，改名可另存。',true);
     }else if(record){
-      const changed=profileSignature(record.settings)!==profileSignature(settingsForProfile());
+      const changed=profileSignature(writingSettings(record.settings))!==profileSignature(settingsForProfile());
       profileMessage(changed?'资料或常用设置已修改，点击「保存此 IP」更新。':'已载入「'+record.settings.ip_name+'」。档案保存在'+storage+'。');
     }else{
       profileMessage('档案和常用生成设置保存在'+storage+'。');
@@ -102,20 +128,20 @@
       const existing=JSON.parse(localStorage.getItem(profilePrefix+key));
       if(existing){
         if(previous?.key!==key){
-          if(profileSignature(existing.settings)===profileSignature(settings))return {key,revision:existing.revision};
+          if(profileSignature(writingSettings(existing.settings))===profileSignature(settings))return {key,revision:existing.revision};
           throw new Error('已有同名 IP。请选择已有档案后修改，或换个名称另存。');
         }
         if(existing.revision!==previous.revision)throw new Error('另一窗口已更新档案，请重新选择该 IP 后再保存，或改名另存。');
       }
       const revision=crypto.randomUUID();
-      localStorage.setItem(profilePrefix+key,JSON.stringify({revision,settings}));
+      localStorage.setItem(profilePrefix+key,JSON.stringify({revision,settings:profilePayload(settings,existing?.settings)}));
       return {key,revision};
     }
     profileBusy=true;controls();
     try{
       let link;
       if(caps?.profile_storage==='workspace'){
-        const record=await send('/api/desktop-script-profiles',{settings,expected_revision:previous?.key===key?previous.revision:null});
+        const record=await send('/api/desktop-script-profiles',{settings:profilePayload(settings,savedProfiles.get(key)?.settings),expected_revision:previous?.key===key?previous.revision:null});
         link={key:record.key,revision:record.revision};
       }else{
         link=navigator.locks?await navigator.locks.request(profilePrefix+key,write):write();
@@ -144,7 +170,7 @@
       if(fresh||!draft||draft._profile?.revision!==link?.revision)draft=null;
       selected=null;task=null;dirty=false;newDraft=true;
       const defaults={...blankForm,model:caps?.default_model||blankForm.model};
-      fill({...defaults,...record?.settings,...draft,_profile:link});
+      fill({...defaults,...(record?writingSettings(record.settings):{}),...draft,_profile:link});
       drawHistory();drawTask();error();switched=true;
     }catch(e){ui('profile-select').value=profileLink?.key||'';profileMessage(e.message,true);}
     finally{
@@ -161,19 +187,20 @@
     if(!caps&&request.model&&![...ui('model').options].some(option=>option.value===request.model)){
       ui('model').add(new Option(request.model,request.model));
     }
-    for(const name of ['mode','topic','audience','duration','structure','reference','context','model'])if(request[name]!==undefined)ui(name).value=request[name];
+    if(request[sizeField]!==undefined)ui(article?'length':'duration').value=request[sizeField];
+    for(const name of ['mode','topic','audience','structure','reference','context','model'])if(request[name]!==undefined)ui(name).value=request[name];
     if(!ui('model').value&&caps)ui('model').value=caps.default_model;
     for(const [key,id] of Object.entries(profileFields))ui(id).value=request[key]||'';
     if(request.mode==='plan')ui('mode').value='profile';
     if(request.mode==='topic'&&request.ip_name===undefined&&request.variant_count!==3)ui('mode').value='profile';
     ui('prefix').value=request.prefix_prompt||'';
     promptFields.forEach((id,index)=>{ui(id).value=request.variant_prompts?.[index]||'';});
-    ui('prompt-options').open=!!request.variant_prompts?.some(Boolean);
+    if(!article)ui('prompt-options').open=!!request.variant_prompts?.some(Boolean);
     if(!('_profile' in request)){
       const settings=settingsForProfile();
       const key=settings.ip_name.normalize('NFKC').toLocaleLowerCase();
       const match=savedProfiles.get(key);
-      if(match&&profileSignature(match.settings)===profileSignature(settings))profileLink={key,revision:match.revision};
+      if(match&&profileSignature(writingSettings(match.settings))===profileSignature(settings))profileLink={key,revision:match.revision};
       ui('profile-select').value=profileLink?.key||'';
     }
     modeChanged();
@@ -184,8 +211,8 @@
     const trending=ui('trend-mode').checked;
     ui('trend-options').hidden=!trending;
     ui('trend-hint').textContent=trending?'用本轮方向在 Google 新闻检索近 7 天的报道，找不到匹配时再按行业检索。':'常规选题，只根据 IP 资料和本轮方向策划。';
-    ui('prompt-options').hidden=mode==='profile';
-    ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
+    if(!article)ui('prompt-options').hidden=mode==='profile';
+    ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:article?'文章主题':'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
     ui('topic').placeholder=mode==='profile'?'可缩小范围，例如：第一次去迪拜注册公司':'例如：第一次注册公司怎么选地址？';
     ui('topic').required=mode==='topic';
     const hasBrief=[...Object.values(profileFields),'audience','topic'].some(id=>ui(id).value.trim());
@@ -194,7 +221,7 @@
       ui('topic').setCustomValidity('请填写本次选题方向或行业，用于搜索本周热点。');
     }
     ui('reference').required=mode==='rewrite';
-    ui('reference-label').textContent=mode==='rewrite'?'参考文案（必填）':'参考文案（选填）';
+    ui('reference-label').textContent=(article?'参考文章':'参考文案')+(mode==='rewrite'?'（必填）':'（选填）');
     if(mode==='rewrite')ui('extra').open=true;
     controls();showProfileState();remember();
   }
@@ -204,14 +231,16 @@
     ui('profile-new').disabled=profileBusy||submitting||initializing;
     ui('generate').disabled=submitting||initializing||!caps;
     ui('connect').disabled=connectBusy||initializing||!caps;
-    ui('generate').textContent=submitting?'正在提交…':ui('mode').value==='profile'?'生成 10 个选题':'生成三篇口播稿';
-    ui('again').textContent=ui('mode').value==='profile'?'再出 10 个选题':'再生成三篇';
-    ui('prompt-options').hidden=ui('mode').value==='profile';
+    ui('generate').textContent=submitting?'正在提交…':ui('mode').value==='profile'?'生成 10 个选题':article?'生成文章':'生成三篇口播稿';
+    ui('again').textContent=ui('mode').value==='profile'?'再出 10 个选题':article?'再写一篇':'再生成三篇';
+    if(!article)ui('prompt-options').hidden=ui('mode').value==='profile';
     if(task?.ideas)pickControls();
-    ui('save').disabled=!dirty||!!saving;ui('use').disabled=!!saving;ui('again').disabled=submitting||initializing||!caps;
+    ui('save').disabled=!dirty||!!saving;
+    if(!article)ui('use').disabled=!!saving;
+    ui('again').disabled=submitting||initializing||!caps;
     for(const button of ui('candidates').querySelectorAll('button'))button.disabled=!!saving||submitting||button.getAttribute('aria-pressed')==='true';
     const text=ui('body').value, count=text.replace(/\s/g,'').length;
-    ui('count').textContent=`${count} 字 · 预计口播 ${Math.round(count/4)}–${Math.round(count/3)} 秒`;
+    ui('count').textContent=article?count+' 字':`${count} 字 · 预计口播 ${Math.round(count/4)}–${Math.round(count/3)} 秒`;
     ui('save-state').textContent=saving?'正在保存…':dirty?'有未保存的修改':task?.status==='completed'?'已保存到本机':'';
   }
   function put(row){rows=[row,...rows.filter(x=>x.id!==row.id)].sort((a,b)=>b.created_at.localeCompare(a.created_at));drawHistory();}
@@ -231,14 +260,14 @@
     ui('write').disabled=busy||!count;
     ui('pick-all').disabled=busy||written===task.ideas.length;
     ui('pick-all').textContent=count&&count+written===task.ideas.length?'清空勾选':'全选未成稿选题';
-    ui('write').textContent=count?'生成选中的 '+count+' 篇口播稿':'生成所选口播稿';
+    ui('write').textContent=count?'生成选中的 '+count+' 篇'+draftName:'生成所选'+draftName;
   }
   function drawIdeas(){
     ui('picker').hidden=!task.ideas;
     if(!task.ideas)return;
     const written=new Set((task.drafts||[]).map(draft=>draft.idea_index));
     let picks=task.error?task.write_indices||[]:[];
-    try{const saved=localStorage.getItem('ip-agent.script-picks.'+task.id);if(saved)picks=JSON.parse(saved);}catch{}
+    try{const saved=localStorage.getItem(storage+'-picks.'+task.id);if(saved)picks=JSON.parse(saved);}catch{}
     if(active(task))picks=task.write_indices||picks;
     const items=task.ideas.map((idea,index)=>{
       const label=document.createElement('label'),box=document.createElement('input');
@@ -301,7 +330,7 @@
       const header=document.createElement('div');
       header.className='script-card-heading';
       const label=document.createElement('span');
-      label.textContent=task.ideas?'口播稿':(draft.topic?'选题 ':'口播稿 ')+letters[index];
+      label.textContent=task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
       header.append(label,button);
       card.append(header);
       if(draft.topic){
@@ -320,7 +349,7 @@
     drawIdeas();
     ui('progress').hidden=!active(task);ui('failure').hidden=!['failed','cancelled'].includes(task.status);ui('document').hidden=task.status!=='completed';
     const pending=(task.write_indices||[]).filter(i=>!task.drafts?.some(d=>d.idea_index===i));
-    ui('progress-label').textContent=task.status==='queued'?'已加入生成队列':task.ideas&&pending.length?'正在写第 '+(pending[0]+1)+' 题的口播稿':task.request.mode==='plan'?'正在策划 10 个选题':'Gemini 正在写口播稿';
+    ui('progress-label').textContent=task.status==='queued'?'已加入生成队列':task.ideas&&pending.length?'正在写第 '+(pending[0]+1)+' 题的'+draftName:task.request.mode==='plan'?'正在策划 10 个选题':'正在撰写'+draftName;
     ui('failure-message').textContent=task.error||'这次没有完成，请重新生成。';
     if(load&&task.status==='completed'){
       drawComparison();
@@ -337,7 +366,7 @@
   async function save(selectIndex=null){
     if(saving)return saving;if(!task||task.status!=='completed'||(!dirty&&selectIndex===null))return task;
     const id=task.id,title=ui('title').value.trim(),script=ui('body').value.trim();
-    if(!title||!script)throw new Error('标题和口播文案不能为空。');
+    if(!title||!script)throw new Error('标题和正文不能为空。');
     const changes={revision:task.revision,title,script};
     if(selectIndex!==null)changes.select_index=selectIndex;
     ui('title').readOnly=ui('body').readOnly=true;
@@ -373,7 +402,7 @@
     warmingHistory=true;
     try{
       for(const row of rows.filter(r=>r.status==='completed').slice(0,4)){
-        if(state.route!=='scripts')break;
+        if(state.route!==route)break;
         await readDetail(row.id);
       }
     }catch{nextWarmAt=Date.now()+30000;}
@@ -410,7 +439,7 @@
   function serviceProblem(outdated){
     caps=null;
     retryCapabilitiesAt=Date.now()+(outdated?30000:5000);
-    const message=outdated?'口播文案后台尚未更新，请按上方提示重新打开工作室。':'正在等待口播文案服务，连接恢复后即可生成。';
+    const message=outdated?medium+'后台尚未更新，请按上方提示重新打开工作室。':'正在等待'+medium+'服务，连接恢复后即可生成。';
     ui('backend-notice').hidden=!outdated;
     ui('service-notice').textContent=message;
     ui('service-notice').hidden=false;
@@ -426,7 +455,7 @@
   async function loadCapabilities(){
     try{
       const response=await api('/api/scripts/capabilities',{cache:'no-store'});
-      if((response.version||1)<4){serviceProblem(true);return;}
+      if((response.version||1)<4||(article&&!response.articles)){serviceProblem(true);return;}
       caps=response;
       const previous=ui('model').value;
       ui('backend-notice').hidden=true;
@@ -438,7 +467,7 @@
   async function start(){
     if(submitting)return;++selectionEpoch;submitting=true;controls();error();
     try{
-      await save();if(!caps)throw new Error('口播文案后台尚未加载，请重启工作室后刷新。');if(!caps.configured){ui('connection').open=true;ui('key').focus();throw new Error('请先连接 OpenRouter，再生成文案。');}
+      await save();if(!caps)throw new Error(medium+'后台尚未加载，请重启工作室后刷新。');if(!caps.configured){ui('connection').open=true;ui('key').focus();throw new Error('请先连接 OpenRouter，再生成文案。');}
       const input=values();
       if(input.trend_mode&&!caps.trend_search)throw new Error('请更新工作室后台，再使用实时热点辅助。');
       remember();const row=await send('/api/scripts',input);newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
@@ -455,7 +484,7 @@
   ui('form').onsubmit=event=>{event.preventDefault();modeChanged();if(ui('form').reportValidity())start();};
   ui('ideas').onchange=()=>{
     if(!task?.ideas)return;
-    try{localStorage.setItem('ip-agent.script-picks.'+task.id,JSON.stringify(pickedIndices()));}catch{}
+    try{localStorage.setItem(storage+'-picks.'+task.id,JSON.stringify(pickedIndices()));}catch{}
     pickControls();
   };
   ui('pick-all').onclick=()=>{
@@ -488,7 +517,7 @@
     finally{connectBusy=false;controls();}
   };
   ui('check-backend').onclick=async()=>{ui('check-backend').disabled=true;try{await capabilities();if(caps)await refresh();}finally{ui('check-backend').disabled=false;controls();}};
-  for(const name of ['mode','topic','audience','duration','structure','reference','context','model','prefix','sources',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
+  for(const name of ['mode','topic','audience',article?'length':'duration','structure','reference','context','model','prefix','sources',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
     if(!task&&!newDraft){newDraft=true;++selectionEpoch;}
     modeChanged();
   });
@@ -504,10 +533,10 @@
     catch(e){error(e.message);toast(e.message);}
   };
   ui('history').onclick=event=>{const button=event.target.closest('[data-script-id]');if(button)choose(button.dataset.scriptId,true);};
-  ui('save').onclick=()=>save().then(()=>toast('口播文案已保存。')).catch(e=>error(e.message));
-  ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(ui('body').value);toast('口播文案已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
+  ui('save').onclick=()=>save().then(()=>toast(medium+'已保存。')).catch(e=>error(e.message));
+  ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(article?ui('title').value+'\n\n'+ui('body').value:ui('body').value);toast(medium+'已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
   ui('download').onclick=async()=>{try{await save();const link=document.createElement('a');link.href=`/api/scripts/${selected}/export`;link.download='';link.click();}catch(e){error(e.message);}};
-  ui('use').onclick=async()=>{try{await save();const text=ui('body').value.trim();if(!text)return;newCreation();$('script').value=text;countText();$('script').focus();toast('文案已带入创作页，选择声音和数字人即可生成视频。');}catch(e){error(e.message);}};
+  if(!article)ui('use').onclick=async()=>{try{await save();const text=ui('body').value.trim();if(!text)return;newCreation();$('script').value=text;countText();$('script').focus();toast('文案已带入创作页，选择声音和数字人即可生成视频。');}catch(e){error(e.message);}};
   ui('again').onclick=()=>ui('form').requestSubmit();ui('retry').onclick=()=>ui('form').requestSubmit();
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
   ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';modeChanged();drawHistory();drawTask();error();ui('topic').focus();}catch(e){error(e.message);}};
@@ -520,9 +549,10 @@
   async function refresh(){
     if(loading||submitting||saving||openingHistory)return;const epoch=selectionEpoch;loading=true;
     try{
-      const list=await api('/api/scripts');if(epoch!==selectionEpoch||submitting)return;
+      if(article&&!caps?.articles)return;
+      const list=await api(article?'/api/scripts?kind=article':'/api/scripts');if(epoch!==selectionEpoch||submitting)return;
       historyRefreshError('');rows=list;drawHistory();void warmHistory();
-      if(!selected&&!newDraft&&rows.length){let last='';try{last=localStorage.getItem('ip-agent.script-selected');}catch{}await choose(rows.some(r=>r.id===last)?last:rows[0].id);return;}
+      if(!selected&&!newDraft&&rows.length){let last='';try{last=localStorage.getItem(storage+'-selected');}catch{}await choose(rows.some(r=>r.id===last)?last:rows[0].id);return;}
       const row=rows.find(r=>r.id===selected);
       if(row&&(!task||row.updated_at!==task.updated_at||row.status!==task.status||row.revision!==task.revision)){
         const id=selected,next=await readDetail(id);if(id!==selected||epoch!==selectionEpoch||dirty||saving||(task?.id===id&&task.revision>next.revision))return;
@@ -537,15 +567,26 @@
   }
   let loaded=false;
   window.addEventListener('studio-route',async event=>{
-    if(event.detail!=='scripts')return;
+    if(event.detail!==route)return;
     try{
       let remembered=null, last=null;
       if(!loaded||!caps){
         loaded=true;
         await capabilities();
         try{await loadProfiles();showProfileState();}catch{profileMessage('无法读取 IP 档案。',true);}
-        try{remembered=JSON.parse(localStorage.getItem('ip-agent.script-form')||'null');last=localStorage.getItem('ip-agent.script-selected');}catch{}
+        try{remembered=JSON.parse(localStorage.getItem(storage+'-form')||'null');last=localStorage.getItem(storage+'-selected');}catch{}
         if(!task&&remembered&&last==='')newDraft=true;
+      }
+      if(!initializing&&caps){
+        try{await loadProfiles();showProfileState();}catch{profileMessage('无法读取 IP 档案。',true);}
+      }
+      if(article&&initializing&&!remembered&&caps){
+        try{
+          const spoken=JSON.parse(localStorage.getItem('ip-agent.script-form')||'null');
+          const key=spoken?._profile?.key;
+          const record=savedProfiles.get(key);
+          if(record)remembered={...writingSettings(record.settings),_profile:{key,revision:record.revision}};
+        }catch{}
       }
       await refresh();
       if(remembered&&(last===selected||(!last&&!selected))){
@@ -554,8 +595,8 @@
       }
     }finally{initializing=false;controls();}
   });
-  window.addEventListener('studio-script-reference',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('reference').value=String(event.detail?.text||'').slice(0,12000);ui('topic').value=event.detail?.title||'';ui('mode').value='rewrite';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
-  window.addEventListener('studio-script-topic',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;if(event.detail?.fromIpLibrary){
+  if(!article)window.addEventListener('studio-script-reference',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('reference').value=String(event.detail?.text||'').slice(0,12000);ui('topic').value=event.detail?.title||'';ui('mode').value='rewrite';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
+  if(!article)window.addEventListener('studio-script-topic',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;if(event.detail?.fromIpLibrary){
       stashRound();fill({...blankForm,model:caps?.default_model||blankForm.model,_profile:null});
       for(const id of Object.values(profileFields))ui(id).value='';
       ui('audience').value=String(event.detail.audience||'').slice(0,200);
@@ -567,7 +608,7 @@
   window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
   async function poll(){
     try{
-      if(state.route==='scripts'&&!initializing&&!document.hidden){
+      if(state.route===route&&!initializing&&!document.hidden){
         if(!caps&&Date.now()>=retryCapabilitiesAt){
           await capabilities();
           if(caps?.profile_storage==='workspace'){
@@ -579,5 +620,5 @@
     }finally{setTimeout(poll,2300);}
   }
   drawTask();drawHistory();poll();
-  if(state.route==='scripts')window.dispatchEvent(new CustomEvent('studio-route',{detail:'scripts'}));
-})();
+  if(state.route===route)window.dispatchEvent(new CustomEvent('studio-route',{detail:route}));
+}

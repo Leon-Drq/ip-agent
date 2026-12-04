@@ -13,7 +13,19 @@ from script_service import atomic_json
 from topic_sources import SourceKey
 
 
+class ArticlePreferences(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    article_length: Literal[800, 1500, 2500]
+    mode: Literal['plan', 'topic', 'rewrite']
+    prefix_prompt: str = Field(max_length=4000)
+    structure: Literal['insight', 'solution', 'story', 'explain', 'product']
+    model: str = Field(max_length=140)
+    trend_mode: bool
+    topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
+
+
 class ProfileSettings(BaseModel):
+    article_writing: ArticlePreferences | None = None
     model_config = ConfigDict(extra='forbid')
     ip_name: str = Field(min_length=1, max_length=120)
     industry: str = Field(max_length=200)
@@ -54,6 +66,8 @@ def profile_router(root):
         path = root / (hashlib.sha256(key.encode()).hexdigest() + '.json')
         with lock:
             old = json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+            if old and 'article_writing' not in payload.settings.model_fields_set and 'article_writing' in old['settings']:
+                settings['article_writing'] = old['settings']['article_writing']
             if old and old['revision'] != payload.expected_revision:
                 if not payload.expected_revision and old['settings'] == settings:
                     return old
