@@ -234,6 +234,32 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(self.client.put(path,json={'revision':saved['revision'],'title':'已编辑','script':'已保存正文',
                                                        'select_index':len(selected)-1}).json()['topic'], row['ideas'][selected[-1]]['topic'])
 
+    def test_recent_sources_follow_selected_idea_into_script(self):
+        source = dict(platform='youtube', title='一项新研究', url='https://www.youtube.com/watch?v=test',
+                      date='2026-12-01T00:00:00+00:00', outlet='频道', summary='新的对照实验', canonical='')
+        second = {**source, 'title':'另一条研究线索'}
+        ideas = [dict(topic=f'问题{i}',angle=f'切口{i}',source_id=1+i%2) for i in range(10)]
+        row = self.create(mode='plan', topic_sources=['youtube']).json()
+        self.content = json.dumps({'ideas':ideas})
+        with patch('script_service.collect_sources',return_value=[source,second]) as fetch:
+            self.service.process(row['id'])
+            plan = self.service.get(row['id'])
+            self.assertEqual(plan['ideas'][1]['source'], second)
+            self.client.post('/api/scripts/'+row['id']+'/write',json={'revision':plan['revision'],'indices':[1]}).raise_for_status()
+            self.content = json.dumps(RESULT)
+            self.service.process(row['id'])
+            self.assertEqual(self.service.get(row['id'])['status'], 'completed')
+            fetch.assert_called_once_with(['youtube'])
+        message = json.loads(self.calls[-1].content)['messages'][-1]
+        self.assertEqual(json.loads(message['content'])['此选题的原始线索'],second)
+
+    def test_failed_source_request_stops_before_model(self):
+        row = self.create(mode='plan',topic_sources=['x']).json()
+        with patch('script_service.collect_sources',side_effect=RuntimeError('X 暂时无法读取')):
+            self.service.process(row['id'])
+        self.assertEqual(self.service.get(row['id'])['status'],'failed')
+        self.assertFalse(self.calls)
+
     def test_partial_stop_resume_and_prevent_invalid_selections(self):
         row = self.topic_plan()
         path = '/api/scripts/' + row['id']

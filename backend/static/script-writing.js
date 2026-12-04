@@ -6,6 +6,8 @@
   const promptFields = ['prompt-a','prompt-b','prompt-c'];
   const profileFields = {ip_name:'ip-name', industry:'industry', strengths:'strengths', bio:'bio'};
   const letters = ['A','B','C'];
+  const sourceNames={aihot:'AIHOT',x:'X',youtube:'YouTube',hn:'Hacker News'};
+  const sourceInputs=Array.from(ui('sources').querySelectorAll('input'));
   const profilePrefix='ip-agent.script-profile.v1:';
   const roundPrefix='ip-agent.script-round.v1:';
   const savedProfiles=new Map();
@@ -22,6 +24,8 @@
     result.prefix_prompt=ui('prefix').value.trim();
     for(const [key,id] of Object.entries(profileFields))result[key]=ui(id).value.trim();
     const planning=result.mode==='profile';
+    const sources=sourceInputs.filter(input=>input.checked).map(input=>input.value);
+    if(planning&&sources.length)result.topic_sources=sources;
     if(planning)result.mode='plan';
     result.variant_count=planning?1:3;
     result.variant_prompts=planning?[]:promptFields.map(id=>ui(id).value.trim());
@@ -33,6 +37,7 @@
   function settingsForProfile(){
     const form=currentForm();
     const keys=['ip_name','industry','audience','strengths','bio','prefix_prompt','variant_prompts','mode','duration','structure','model'];
+    if(form.topic_sources)keys.push('topic_sources');
     return Object.fromEntries(keys.map(key=>[key,form[key]]));
   }
   function profileMessage(text,problem=false){
@@ -138,6 +143,7 @@
     }
   }
   function fill(request){
+    for(const input of sourceInputs)input.checked=!!request.topic_sources?.includes(input.value);
     profileLink=savedProfiles.has(request._profile?.key)?request._profile:null;
     ui('profile-select').value=profileLink?.key||'';
     if(!caps&&request.model&&![...ui('model').options].some(option=>option.value===request.model)){
@@ -162,6 +168,7 @@
   }
   function modeChanged(){
     const mode=ui('mode').value;
+    ui('sources').hidden=mode!=='profile';
     ui('prompt-options').hidden=mode==='profile';
     ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
     ui('topic').placeholder=mode==='profile'?'可缩小范围，例如：第一次去迪拜注册公司':'例如：第一次注册公司怎么选地址？';
@@ -223,7 +230,22 @@
       const text=document.createElement('span'),title=document.createElement('strong'),angle=document.createElement('small');
       title.textContent=(index+1)+'. '+idea.topic;
       angle.textContent=idea.angle;
-      text.append(title,angle);label.append(box,text);
+      text.append(title,angle);
+      if(idea.source){
+        const source=idea.source;
+        const note=document.createElement('small');
+        note.className='script-idea-source';
+        const date=new Date(source.date).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'});
+        note.append((sourceNames[source.platform]||'来源')+' · '+source.outlet+' · '+date+(source.platform==='hn'?' 分享 · ':' 发布 · '));
+        for(const [url,caption] of [[source.url,source.title],[source.canonical,source.platform==='aihot'?'AIHOT 阅读页':'社区讨论']]){
+          if(!/^https?:\/\//i.test(url||''))continue;
+          const link=document.createElement('a');
+          link.href=url;link.textContent=caption;link.target='_blank';link.rel='noopener noreferrer';
+          note.append(link,' ');
+        }
+        text.append(note);
+      }
+      label.append(box,text);
       if(written.has(index)){const done=document.createElement('small');done.textContent='已成稿';label.append(done);}
       return label;
     });
@@ -397,7 +419,9 @@
     if(submitting)return;++selectionEpoch;submitting=true;controls();error();
     try{
       await save();if(!caps)throw new Error('口播文案后台尚未加载，请重启工作室后刷新。');if(!caps.configured){ui('connection').open=true;ui('key').focus();throw new Error('请先连接 OpenRouter，再生成文案。');}
-      const input=values();remember();const row=await send('/api/scripts',input);newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
+      const input=values();
+      if(input.topic_sources&&!caps.topic_sources)throw new Error('请更新工作室后台，再使用近七天选题来源。');
+      remember();const row=await send('/api/scripts',input);newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
       ui('results-heading').scrollIntoView({block:'start'});
     }catch(e){error(e.message);}finally{submitting=false;controls();}
   }
@@ -444,7 +468,7 @@
     finally{connectBusy=false;controls();}
   };
   ui('check-backend').onclick=async()=>{ui('check-backend').disabled=true;try{await capabilities();if(caps)await refresh();}finally{ui('check-backend').disabled=false;controls();}};
-  for(const name of ['mode','topic','audience','duration','structure','reference','context','model','prefix',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
+  for(const name of ['mode','topic','audience','duration','structure','reference','context','model','prefix','sources',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
     if(!task&&!newDraft){newDraft=true;++selectionEpoch;}
     modeChanged();
   });

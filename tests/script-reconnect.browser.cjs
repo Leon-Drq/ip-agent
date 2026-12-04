@@ -26,12 +26,14 @@ const {chromium} = require('playwright');
       if (pathname.startsWith('/api/scripts')) {
         if (!online) return route.fulfill({status:503, json:{detail:'工作室离线'}});
         if (pathname.endsWith('/capabilities')) return url ? route.continue()
-          : route.fulfill({json:{configured:true, version:4, models:[{id:model,name:'测试模型'}], default_model:model}});
+          : route.fulfill({json:{configured:true, version:4, topic_sources:true, models:[{id:model,name:'测试模型'}], default_model:model}});
         if (pathname === '/api/scripts' && request.method() === 'POST') {
           submissions++;
           input = request.postDataJSON();
           return route.fulfill({json:{id:'test-plan', status:'choosing', revision:1, request:input,
-            title:'本轮选题', created_at:'2026-01-02', ideas:Array.from({length:10},(_,i)=>({topic:'选题'+i, angle:'测试角度'}))}});
+            title:'本轮选题', created_at:'2026-01-02', ideas:Array.from({length:10},(_,i)=>({topic:'选题'+i, angle:'测试角度',
+              source:{platform:'aihot', title:'原始报道',url:'https://example.org/news',canonical:'https://aihot.news/items/test',
+                date:'2026-01-01',outlet:'测试媒体'}}))}});
         }
         return route.fulfill({json: pathname === '/api/scripts' ? [draft] : draft});
       }
@@ -49,6 +51,8 @@ const {chromium} = require('playwright');
     assert.equal(await page.locator('#script-service-notice').isVisible(), true);
     await page.locator('#script-ip-name').fill('恢复测试');
     await page.locator('#script-prefix').fill('保留当前提示词');
+    await page.locator('#script-sources input[value="aihot"]').check();
+    await page.locator('#script-sources input[value="youtube"]').check();
     online = true;
     await page.waitForFunction(()=>!document.querySelector('#script-generate').disabled, null, {timeout:16000});
     await page.locator('[data-script-id="test-history"]').waitFor();
@@ -61,6 +65,10 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>document.querySelectorAll('#script-ideas input').length===10);
     assert.equal(submissions, 1);
     assert.equal(input.mode, 'plan');
+    assert.deepEqual(input.topic_sources,['aihot','youtube']);
+    const first = page.locator('#script-ideas label').first();
+    assert.equal(await first.getByRole('link',{name:'原始报道'}).getAttribute('href'),'https://example.org/news');
+    assert.equal(await first.getByRole('link',{name:'AIHOT 阅读页'}).getAttribute('href'),'https://aihot.news/items/test');
     assert.equal(input.ip_name, '恢复测试');
     assert.equal(input.prefix_prompt, '保留当前提示词');
     console.log('PASS: reconnected without reload, preserved form, generated 10 fixture topics on a single click');

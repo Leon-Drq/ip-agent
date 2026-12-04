@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=ip-profiles-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=sources-20261204">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
 </head>
 <body>
@@ -111,6 +111,16 @@
                 <div><label for="script-prompt-c">C 稿追加要求</label><textarea id="script-prompt-c" rows="2" maxlength="2000" placeholder="用两个场景作对比"></textarea></div>
               </div>
             </details>
+            <fieldset id="script-sources" class="script-sources">
+              <legend>近 7 天选题来源（可多选）</legend>
+              <div class="script-source-options">
+                <label><input type="checkbox" value="aihot"> AIHOT 精选</label>
+                <label><input type="checkbox" value="x"> X 帖子</label>
+                <label><input type="checkbox" value="youtube"> YouTube 科技频道</label>
+                <label><input type="checkbox" value="hn"> Hacker News 热议</label>
+              </div>
+              <small>留空时按 IP 资料策划。X 帖子取自 Hacker News 分享，YouTube 取自 Google DeepMind、Two Minute Papers 和 Fireship。</small>
+            </fieldset>
             <details id="script-extra" class="script-disclosure"><summary>参考文案与补充信息</summary>
               <div class="script-brief-fields"><div><label for="script-reference" id="script-reference-label">参考文案（选填）</label><textarea id="script-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文案"></textarea></div>
                 <div><label for="script-context">补充信息（选填）</label><textarea id="script-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
@@ -362,7 +372,7 @@
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=topic-pick-1" defer></script>
-<script src="/static/script-writing.js?v=reconnect-20261203" defer></script>
+<script src="/static/script-writing.js?v=sources-20261204" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=models-20261027" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

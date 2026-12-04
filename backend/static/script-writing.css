@@ -56,6 +56,14 @@
   #script-candidates:has(> :only-child) {grid-template-columns:minmax(0,1fr)}
   #script-candidates:has(> :nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.script-sources {min-width:0;margin:16px 0;padding:0;border:0}
+.script-sources legend {padding:0;font-size:14px;font-weight:650}
+.script-source-options {display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.script-source-options label {display:inline-flex;align-items:center;gap:7px;margin:0;padding:8px 12px;border:1px solid #d6e3ea;border-radius:8px;cursor:pointer}
+.script-source-options label:has(:checked) {border-color:#0798b5;background:#f1fbfc}
+.script-source-options input[type=checkbox] {width:16px;height:16px;min-height:0;margin:0;accent-color:#086e83}
+.script-sources small,.script-idea-source {color:#526b78;font-size:12px}
+.script-idea-source a {color:#086e83;text-decoration:underline}
 .script-ideas {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 .script-ideas label {display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 14px;border:1px solid #dae4ea;border-radius:10px;cursor:pointer}
 .script-ideas label:has(:checked) {background:#f1fbfc;border-color:#0798b5}

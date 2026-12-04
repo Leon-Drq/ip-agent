@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from script_service import atomic_json
+from topic_sources import SourceKey
 
 
 class ProfileSettings(BaseModel):
@@ -25,6 +26,7 @@ class ProfileSettings(BaseModel):
     duration: Literal[30, 60, 90, 180]
     structure: Literal['insight', 'solution', 'story', 'explain', 'product']
     model: str = Field(max_length=140)
+    topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
 
 
 class ProfileSave(BaseModel):
@@ -44,7 +46,7 @@ def profile_router(root):
 
     @router.post('')
     def save(payload: ProfileSave):
-        settings = payload.settings.model_dump()
+        settings = payload.settings.model_dump(exclude_defaults=True)
         key = unicodedata.normalize('NFKC', settings['ip_name'].strip()).lower()
         if not key:
             raise HTTPException(400, '请填写 IP 名称。')
