@@ -103,7 +103,7 @@
             <div class="script-setting-fields">
               <div><label for="script-mode">生成方式</label><select id="script-mode"><option value="profile">先选题，再写稿</option><option value="topic">同一主题写三版</option><option value="rewrite">改写参考文案</option></select></div>
               <div><label for="script-duration">每篇时长</label><select id="script-duration"><option value="30">30 秒</option><option value="60" selected>60 秒</option><option value="90">90 秒</option><option value="180">3 分钟</option></select></div>
-              <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="product">产品种草</option></select></div>
+              <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="news_analysis">新闻解读</option><option value="product">产品种草</option></select></div>
               <div><label for="script-model">文案模型</label><select id="script-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
             </div>
             <details id="script-prompt-options" class="script-disclosure"><summary>分别测试 A、B、C 提示词</summary>
@@ -210,7 +210,7 @@
             <div class="script-setting-fields">
               <div><label for="article-mode">生成方式</label><select id="article-mode"><option value="profile">先选题，再写稿</option><option value="topic">直接写一篇文章</option><option value="rewrite">改写参考文章</option></select></div>
               <div><label for="article-length">目标篇幅</label><select id="article-length"><option value="800">约 800 字</option><option value="1500" selected>约 1500 字</option><option value="2500">约 2500 字</option></select></div>
-              <div><label for="article-structure">文章类型</label><select id="article-structure"><option value="insight">观点分析</option><option value="solution">实用指南</option><option value="story">故事叙事</option><option value="explain">科普解读</option><option value="product">产品观察</option></select></div>
+              <div><label for="article-structure">文章类型</label><select id="article-structure"><option value="insight">观点分析</option><option value="solution">实用指南</option><option value="story">故事叙事</option><option value="explain">科普解读</option><option value="news_analysis">新闻解读</option><option value="product">产品观察</option></select></div>
               <div><label for="article-model">写作模型</label><select id="article-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
             </div>
             <fieldset id="article-sources" class="script-sources">
@@ -489,7 +489,7 @@
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=batch-video-1" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
-<script src="/static/script-writing.js?v=wechat-articles-1" defer></script>
+<script src="/static/script-writing.js?v=news-analysis-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

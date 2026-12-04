@@ -68,6 +68,32 @@ class ScriptTests(unittest.TestCase):
         self.service.process(row['id'])
         return self.client.get('/api/scripts/' + row['id']).json()
 
+    def test_news_analysis_plans_and_rewrites_in_both_formats(self):
+        article = '报道摘录：工具开始提供离线模式，目前仅开放给测试用户。'
+        ideas = [{'topic': f'待查问题{i}', 'angle': f'切口{i}'} for i in range(10)]
+        cases = [('spoken', 'plan'), ('spoken', 'rewrite'), ('article', 'plan'), ('article', 'rewrite')]
+        for index, (kind, mode) in enumerate(cases):
+            with self.subTest(kind=kind, mode=mode), patch('script_service.collect_trends') as search:
+                compare = kind == 'spoken' and mode == 'rewrite'
+                output = RESULT
+                if mode == 'plan':
+                    output = {'ideas': ideas}
+                elif compare:
+                    output = {'drafts': [{**RESULT, 'script': opening + article} for opening in RESULT['hooks']]}
+                self.content = json.dumps(output)
+                response = self.create(request_id=str(index)*32, content_kind=kind, mode=mode,
+                                       structure='news_analysis', reference=article, variant_count=3 if compare else 1)
+                response.raise_for_status()
+                sid = response.json()['id']
+                self.service.process(sid)
+                self.assertEqual(self.service.get(sid)['status'], 'choosing' if mode == 'plan' else 'completed')
+                messages = json.loads(self.calls[-1].content)['messages']
+                brief = json.loads(messages[-1]['content'])
+                self.assertEqual((brief['structure'], brief['reference']), ('新闻解读', article))
+                expected = '值得查证的问题' if mode == 'plan' else '区分报道事实'
+                self.assertIn(expected, messages[0]['content'])
+                search.assert_not_called()
+
     def test_article_plan_drafts_and_separate_history(self):
         legacy = self.create().json()
         old_request = legacy['request'].copy()

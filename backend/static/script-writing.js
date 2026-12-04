@@ -205,6 +205,7 @@ function initializeWritingPage(route) {
     }
     modeChanged();
   }
+  const referencePlaceholder=ui('reference').placeholder;
   function modeChanged(){
     const mode=ui('mode').value;
     ui('sources').hidden=mode!=='profile';
@@ -214,6 +215,9 @@ function initializeWritingPage(route) {
     if(!article)ui('prompt-options').hidden=mode==='profile';
     ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:article?'文章主题':'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
     ui('topic').placeholder=mode==='profile'?'可缩小范围，例如：第一次去迪拜注册公司':'例如：第一次注册公司怎么选地址？';
+    const news=ui('structure').value==='news_analysis';
+    if(news)ui('topic').placeholder=mode==='profile'?'例如：本周 AI 编程工具有哪些值得关注的变化？':'例如：这次变化会怎么影响使用这款工具的人？';
+    ui('reference').placeholder=news?'粘贴新闻原文或摘要，可附媒体名称、发布日期和原文链接。':referencePlaceholder;
     ui('topic').required=mode==='topic';
     const hasBrief=[...Object.values(profileFields),'audience','topic'].some(id=>ui(id).value.trim());
     ui('topic').setCustomValidity(mode==='profile'&&!hasBrief?'请填写上方任一项 IP 资料，或在这里输入选题方向。':'');

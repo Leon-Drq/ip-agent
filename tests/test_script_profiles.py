@@ -39,9 +39,9 @@ class ProfileTests(unittest.TestCase):
     def test_old_spoken_editor_preserves_article_preferences(self):
         spoken = dict(ip_name='测试', industry='教育', audience='教师', strengths='', bio='',
                       prefix_prompt='用短句', variant_prompts=['', '', ''], mode='plan',
-                      duration=60, structure='solution', model='example')
+                      duration=60, structure='news_analysis', model='example')
         article = dict(mode='topic', article_length=800, prefix_prompt='分段展开',
-                       structure='explain', model='example', trend_mode=False)
+                       structure='news_analysis', model='example', trend_mode=False)
         path = '/api/desktop-script-profiles'
         with tempfile.TemporaryDirectory() as folder:
             app = FastAPI()

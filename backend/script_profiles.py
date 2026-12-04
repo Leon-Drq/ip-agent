@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from script_service import atomic_json
+from script_service import WritingStructure, atomic_json
 from topic_sources import SourceKey
 
 
@@ -18,7 +18,7 @@ class ArticlePreferences(BaseModel):
     article_length: Literal[800, 1500, 2500]
     mode: Literal['plan', 'topic', 'rewrite']
     prefix_prompt: str = Field(max_length=4000)
-    structure: Literal['insight', 'solution', 'story', 'explain', 'product']
+    structure: WritingStructure
     model: str = Field(max_length=140)
     trend_mode: bool
     topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
@@ -36,7 +36,7 @@ class ProfileSettings(BaseModel):
     variant_prompts: list[Annotated[str, Field(max_length=2000)]] = Field(min_length=3, max_length=3)
     mode: Literal['plan', 'topic', 'rewrite']
     duration: Literal[30, 60, 90, 180]
-    structure: Literal['insight', 'solution', 'story', 'explain', 'product']
+    structure: WritingStructure
     model: str = Field(max_length=140)
     topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
     trend_mode: bool | None = None
