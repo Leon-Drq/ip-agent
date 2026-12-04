@@ -129,7 +129,7 @@ document.addEventListener('keydown',event=>{
     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
   }
 });
-function newCreation(){$('video-speed').value=1;state.selectedJob=null;state.snapshot={};resultsKey='';$('script').value='';countText();renderSelectors();renderEditor();navigate('create');if(!window.matchMedia('(max-width:900px)').matches)$('script').focus();}
+function newCreation(){if(window.videoBatch?.sending())return;window.videoBatch?.reset();$('video-speed').value=1;state.selectedJob=null;state.snapshot={};resultsKey='';$('script').value='';countText();renderSelectors();renderEditor();navigate('create');if(!window.matchMedia('(max-width:900px)').matches)$('script').focus();}
 for(const id of ['new-video','home-create','projects-create','reset-editor'])$(id).onclick=newCreation;
 function countText(){$('char-count').textContent=$('script').value.length+' / 8000';}
 $('script').oninput=countText;$('script').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();generate('video');}};
@@ -319,22 +319,29 @@ function renderEditor(){
   if(busy(job)&&$('progress-message')){$('progress-message').textContent=job.message;$('progress-percent').textContent=Math.round(job.progress)+'%';$('progress-fill').style.width=job.progress+'%';$('progress-bar').setAttribute('aria-valuenow',job.progress);}
 }
 function openJob(id){
+  if(window.videoBatch?.sending())return;
   const job=state.jobs.find(j=>j.id===id);if(!job)return;
   if(job.source==='remix'){window.dispatchEvent(new CustomEvent('studio-open-remix',{detail:job.project_id}));return;}
+  window.videoBatch?.reset();
   state.selectedJob=id;state.avatarId=state.avatars.some(p=>p.id===job.avatar_id)?job.avatar_id:'';state.voiceId=state.voices.some(p=>p.id===job.voice_id)?job.voice_id:'';
   state.snapshot={video_id:job.video_id,audio_id:job.audio_id,reference_text:job.reference_text,reference_language:job.reference_language};
   $('video-speed').value=job.video_speed??1;
   $('script').value=job.text;$('language').value=job.language;$('quality').value=job.quality;countText();remember();navigate('create');
   $('tts-model').value=activeModel('tts',job.tts_model||'gpt_sovits');editorEmotion.refresh(job);$('lipsync-model').value=activeModel('lipsync',job.lipsync_model||'latentsync_15');$('restoration-model').value=activeModel('restoration',job.restoration_model||'none');$('restoration-strength').value=job.restoration_strength??.35;updateModelHints();
 }
+function videoJobOptions(){
+  return {avatar_id:state.avatarId,voice_id:state.voiceId,language:$('language').value,
+    quality:$('quality').value,...state.snapshot,...modelOptions()};
+}
 async function generate(mode){
+  if(mode==='video'&&window.videoBatch?.active())return window.videoBatch.submit();
   if(state.submitting||!editorEmotion.valid())return;const text=$('script').value.trim();
   if(!text){toast('先写下你想说的话。');$('script').focus();return;}
   if(!audioId()){toast('请选择一个克隆声音，或先到语音克隆页创建声音。');$('editor-voice').focus();return;}
   if(mode==='video'&&!videoId()){toast('请选择一个数字人形象。');$('editor-avatar').focus();return;}
   if(!state.ready){toast('请等右上角显示“本地模型就绪”后再生成。');return;}
   state.submitting=true;renderEditor();
-  try{const body={text,mode,avatar_id:state.avatarId,voice_id:state.voiceId,language:$('language').value,quality:$('quality').value,...state.snapshot,...modelOptions()};const cloud_confirmed=await cloudSpeechUI.authorize(body.tts_model,audioId(),text);const job=await send('/api/jobs',{...body,cloud_confirmed});dataEpoch++;state.jobs=[job,...state.jobs];state.selectedJob=job.id;renderLibraries();renderEditor();}
+  try{const body={text,mode,...videoJobOptions()};const cloud_confirmed=await cloudSpeechUI.authorize(body.tts_model,audioId(),text);const job=await send('/api/jobs',{...body,cloud_confirmed});dataEpoch++;state.jobs=[job,...state.jobs];state.selectedJob=job.id;renderLibraries();renderEditor();}
   catch(error){toast(error.message);}finally{state.submitting=false;renderEditor();}
 }
 $('generate-video').onclick=()=>generate('video');$('generate-audio').onclick=()=>generate('audio');

@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
   <link rel="stylesheet" href="/static/script-writing.css?v=wechat-articles-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
+  <link rel="stylesheet" href="/static/video-batch.css?v=1">
 </head>
 <body>
 <svg class="defs" aria-hidden="true"><defs>
@@ -298,6 +299,15 @@
           <div class="field-heading"><label for="editor-voice">克隆声音</label><button class="link-button" id="editor-add-voice">＋ 克隆声音</button></div><select id="editor-voice"><option value="">请选择声音</option></select>
           <div class="selected-voice" id="selected-voice-preview" hidden><span>参考录音</span><audio id="editor-reference" controls preload="none"></audio></div>
           <div class="field-heading script-heading"><label for="script">新的口播文案</label><span id="char-count">0 / 8000</span></div><textarea id="script" maxlength="8000" rows="7" placeholder="写下你想说的话……&#10;也可以先生成配音，听过之后再生成视频。"></textarea>
+          <div id="batch-extra-scripts"></div>
+          <div class="batch-tools"><button type="button" class="button" id="batch-add">＋ 添加下一篇文案</button><button type="button" class="link-button" id="batch-import">从口播记录选择</button></div>
+          <p class="batch-hint" id="batch-hint">每篇文案生成一个视频，共用上方形象和声音。</p>
+          <div class="batch-notice" aria-live="polite"><span id="batch-message"></span> <a href="#projects" id="batch-projects" hidden>查看我的作品</a></div>
+          <dialog id="batch-library" aria-labelledby="batch-library-title">
+            <div class="dialog-heading"><h2 id="batch-library-title">选择口播文案</h2><button type="button" class="link-button" id="batch-close">关闭</button></div>
+            <div id="batch-history" class="batch-history"></div>
+            <div class="dialog-actions"><button type="button" class="button dark" id="batch-apply" disabled>添加所选文案</button></div>
+          </dialog>
           <div class="options-row"><label>语音模型<select id="tts-model"></select></label><label>配音语言<select id="language"><option value="zh">中文</option><option value="en">英文</option></select></label></div>
           <p class="model-hint" id="tts-model-hint"></p><button class="cloud-settings-link" type="button" data-open-models>前往模型配置</button><div id="editor-emotion"></div>
           <div class="options-row"><label>对口型模型<select id="lipsync-model"></select></label><label>视频质量<select id="quality"><option value="standard">标准</option><option value="fine">精细 · 更慢</option></select></label></div>
@@ -306,7 +316,7 @@
           <div class="options-row"><label>人脸修复<select id="restoration-model"></select></label><label for="restoration-strength" id="restoration-strength-wrap">修复强度 <output id="restoration-strength-value">35%</output><input type="range" id="restoration-strength" aria-label="修复强度" min="0" max="1" step="0.05" value="0.35"></label></div>
           <p class="model-hint">修复可补充面部细节，较高强度可能改变肤质或五官。开启后同时保留修复前的视频。</p>
           <p class="snapshot-note" id="snapshot-note" hidden>已载入这次作品生成时的素材。重新选择形象或声音，可切换到最新资料。</p>
-          <div class="editor-actions"><button class="button" id="generate-audio"><svg><use href="#i-play"/></svg>先听配音</button><button class="button dark" id="generate-video">生成视频<svg><use href="#i-arrow"/></svg></button></div>
+          <div class="editor-actions"><button class="button" id="generate-audio"><svg><use href="#i-play"/></svg>先听配音</button><button class="button dark" id="generate-video"><span id="video-submit-label">生成视频</span><svg><use href="#i-arrow"/></svg></button></div>
           <p class="editor-footnote">Ctrl + Enter 生成视频 · 作品自动保存到本机</p>
         </div>
         <div class="editor-preview panel"><div class="preview-heading"><span id="preview-title">形象预览</span><span class="tag">本地生成</span></div><div id="result"><div class="preview-empty"><svg><use href="#i-person"/></svg><p>选择一个数字人形象</p><a href="#avatars">去创建我的数字人 →</a></div></div></div>
@@ -477,10 +487,11 @@
 <script src="/static/speech-controls.js?v=models-20261027" defer></script>
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
-<script src="/static/studio.js?v=wechat-articles-1" defer></script>
+<script src="/static/studio.js?v=batch-video-1" defer></script>
+<script src="/static/video-batch.js?v=1" defer></script>
 <script src="/static/script-writing.js?v=wechat-articles-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
-<script src="/static/cloud-speech.js?v=models-20261027" defer></script>
+<script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>
 <script src="/static/extraction.js?v=clip-20261027" defer></script>
 <script src="/static/extraction-trim.js?v=clip-20261027" defer></script>

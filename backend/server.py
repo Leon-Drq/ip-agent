@@ -1,6 +1,8 @@
 from settings import worker_process, terminate_process
 import platform
 from settings import FFMPEG, FFPROBE, SOURCE, venv_python
+import copy
+import hashlib
 import json
 import os
 import queue
@@ -12,7 +14,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -49,15 +51,39 @@ def update(jid, **values):
         records[jid].update(values, updated_at=now())
         persist(records[jid])
 
-for saved in JOBS.glob('*/job.json'):
+def load_saved_jobs():
+    batches = {}
+    waiting = []
+    for saved in JOBS.glob('*/job.json'):
+        try:
+            job = json.loads(saved.read_text(encoding='utf-8'))
+            batch_id = job.get('batch_id')
+            if batch_id:
+                if batch_id not in batches:
+                    batches[batch_id] = read_video_batch(batch_id)
+                if not batches[batch_id] or job['id'] not in batches[batch_id]['job_ids']:
+                    continue
+            if batch_id and job['status'] == 'queued' and not job.get('audio_ready') and not job.get('deleted_at'):
+                waiting.append(job)
+            elif job['status'] in ('queued', 'running'):
+                job.update(status='failed', error='上次运行已中断，可以重新生成。')
+                persist(job)
+            records[job['id']] = job
+        except (ValueError, KeyError, OSError):
+            continue
+    for job in sorted(waiting, key=lambda j: (j['created_at'], j['batch_id'], j['batch_index'])):
+        pending.put((job['id'], False))
+
+
+def read_video_batch(batch_id):
+    path = JOBS / '.batches' / (batch_id + '.json')
     try:
-        job = json.loads(saved.read_text(encoding='utf-8'))
-        if job['status'] in ('queued', 'running'):
-            job.update(status='failed', error='上次运行已中断，可以重新生成。')
-            persist(job)
-        records[job['id']] = job
-    except (ValueError, KeyError, OSError):
-        continue
+        return json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return None
+
+
+load_saved_jobs()
 
 @app.middleware('http')
 async def local_only(request: Request, call_next):
@@ -472,10 +498,9 @@ def remember_reference(job):
                        revision=profile['revision'] + 1, updated_at=now())
         persist_avatar(profile)
 
-class JobInput(SpeechInput):
+class JobOptions(SpeechInput):
     model_config_revision: int | None = None
     cloud_confirmed: bool = False
-    text: str = Field(min_length=1, max_length=8000)
     video_speed: float = Field(default=1.0, ge=.5, le=2.0, allow_inf_nan=False)
     video_id: str = ''
     audio_id: str = ''
@@ -489,6 +514,16 @@ class JobInput(SpeechInput):
     lipsync_model: Literal['latentsync_15', 'musetalk_15'] = 'latentsync_15'
     restoration_model: Literal['none', 'gn_v14'] = 'none'
     restoration_strength: float = Field(default=.35, ge=0, le=1)
+
+class JobInput(JobOptions):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class VideoBatchInput(JobOptions):
+    mode: Literal['video'] = 'video'
+    request_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    scripts: list[Annotated[str, Field(min_length=1, max_length=8000)]] = Field(min_length=1, max_length=20)
+
 
 @app.get('/api/jobs')
 def list_jobs(trash: bool = False):
@@ -539,8 +574,7 @@ def get_job(jid: str):
             raise HTTPException(404, '任务不存在')
         return dict(records[jid])
 
-@app.post('/api/jobs')
-def new_job(values: JobInput, request: Request = None):
+def prepare_job(values: JobInput, request: Request = None):
     avatar = None
     voice = None
     explicit = values.model_dump(exclude_unset=True)
@@ -588,7 +622,6 @@ def new_job(values: JobInput, request: Request = None):
     if shutil.disk_usage(ROOT).free < 3 * 1024**3:
         raise HTTPException(400, 'D 盘剩余空间不足 3GB，请先腾出一些空间。')
     jid = uuid.uuid4().hex
-    (JOBS / jid).mkdir()
     job = {**values.model_dump(), 'id': jid, 'title': values.text.strip()[:24], 'created_at': now(),
            'updated_at': now(), 'status': 'queued', 'stage': 'queued', 'progress': 0,
            'message': '等待开始', 'error': None, 'audio_ready': False, 'video_ready': False}
@@ -598,11 +631,68 @@ def new_job(values: JobInput, request: Request = None):
         job.update(voice_name=voice['name'], voice_revision=voice['revision'])
     if cloud_voice:
         job['cloud_voice'] = cloud_voice
+    return job
+
+@app.post('/api/jobs')
+def new_job(values: JobInput, request: Request = None):
+    job = prepare_job(values, request)
+    jid = job['id']
     with lock:
-        records[jid] = job
+        (JOBS / jid).mkdir()
         persist(job)
+        records[jid] = job
     pending.put((jid, False))
     return job
+
+@app.post('/api/video-batches')
+def create_video_batch(values: VideoBatchInput, request: Request):
+    texts = [text.strip() for text in values.scripts]
+    if not all(texts):
+        raise HTTPException(400, '每条文案都需要填写正文。')
+    options = values.model_dump(exclude_unset=True, exclude={'scripts', 'request_id', 'mode'})
+    payload = json.dumps([options, texts], ensure_ascii=False, sort_keys=True)
+    digest = hashlib.sha256(payload.encode()).hexdigest()
+    batch_id = values.request_id
+    with lock:
+        receipt = read_video_batch(batch_id)
+        if receipt:
+            if receipt['digest'] != digest:
+                raise HTTPException(409, '这次提交已用于另一批文案，请重新提交。')
+            return {'job_ids': receipt['job_ids']}
+
+        template = prepare_job(JobInput(text=texts[0], mode='video', **options), request)
+        template['created_at'] = template['updated_at'] = datetime.now().isoformat(timespec='microseconds')
+        folder = JOBS / '.batches'
+        folder.mkdir(exist_ok=True)
+        marker = folder / (batch_id + '.json')
+        prepared = []
+        # A batch becomes visible to the worker and to restart recovery only after
+        # every job file exists and its receipt has been atomically committed.
+        try:
+            for index, text in enumerate(texts):
+                job = copy.deepcopy(template)
+                jid = uuid.uuid4().hex
+                job.update(id=jid, text=text, title=text[:24], batch_id=batch_id, batch_index=index,
+                           batch_size=len(texts))
+                (JOBS / jid).mkdir()
+                prepared.append(job)
+                persist(job)
+            ids = [job['id'] for job in prepared]
+            temp = marker.with_suffix('.tmp')
+            temp.write_text(json.dumps({'digest': digest, 'job_ids': ids}), encoding='utf-8')
+            temp.replace(marker)
+        except OSError:
+            for job in prepared:
+                directory = JOBS / job['id']
+                for filename in ('job.json', 'job.tmp'):
+                    (directory / filename).unlink(missing_ok=True)
+                directory.rmdir()
+            raise
+        for job in prepared:
+            records[job['id']] = job
+            pending.put((job['id'], False))
+        return {'job_ids': ids}
+
 
 class RenderInput(BaseModel):
     model_config_revision: int | None = None

@@ -39,7 +39,8 @@ const cloudSpeechUI = {
     if(!this.isCloud(model))return false;
     await this.prepare(model,audioId);
     const providers=await api('/api/cloud-speech'),provider=providers.find(p=>p.id===engines.tts.find(m=>m.id===model).provider);
-    if(!await this.confirm('确认云端配音',`使用 ${modelName('tts',model)} 生成这段 ${text.length} 字的配音。文案会发送给该服务商。\n\n${provider.note}\n\n生成后保存到本地，可继续对口型。`, '确认并生成配音'))throw new Error('已取消云端配音。');
+    const description=Array.isArray(text)?'为 '+text.length+' 篇文案生成配音，共 '+text.reduce((sum,item)=>sum+item.length,0)+' 字':'生成这段 '+text.length+' 字的配音';
+    if(!await this.confirm('确认云端配音',`使用 ${modelName('tts',model)} ${description}。文案会发送给该服务商。\n\n${provider.note}\n\n生成后保存到本地，可继续对口型。`, '确认并生成配音'))throw new Error('已取消云端配音。');
     return true;
   },
   async remixAuthorize(project) {
