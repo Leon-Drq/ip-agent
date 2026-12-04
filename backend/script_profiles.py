@@ -27,6 +27,7 @@ class ProfileSettings(BaseModel):
     structure: Literal['insight', 'solution', 'story', 'explain', 'product']
     model: str = Field(max_length=140)
     topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
+    trend_mode: bool | None = None
 
 
 class ProfileSave(BaseModel):

@@ -63,6 +63,7 @@
 .script-source-options label:has(:checked) {border-color:#0798b5;background:#f1fbfc}
 .script-source-options input[type=checkbox] {width:16px;height:16px;min-height:0;margin:0;accent-color:#086e83}
 .script-sources small,.script-idea-source {color:#526b78;font-size:12px}
+.script-sources details {margin-top:8px}
 .script-idea-source a {color:#086e83;text-decoration:underline}
 .script-ideas {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 .script-ideas label {display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 14px;border:1px solid #dae4ea;border-radius:10px;cursor:pointer}

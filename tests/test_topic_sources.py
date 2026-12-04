@@ -6,10 +6,26 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
-from topic_sources import collect_sources
+from topic_sources import collect_sources, collect_trends
 
 
 class SourceTests(unittest.TestCase):
+    def test_weekly_search_fallback_dates_and_relevance(self):
+        now = datetime(2026, 12, 4, tzinfo=timezone.utc)
+        queries = []
+        def transport(request):
+            query = request.url.params['q']
+            queries.append(query)
+            items = ''
+            if query.startswith('人工智能'):
+                for date, title in [('03 Dec','人工智能最新研究'),('25 Nov','人工智能旧闻'),('03 Dec','天气预报')]:
+                    items += f'<item><title>{title}</title><pubDate>{date} 2026 01:00:00 GMT</pubDate><link>https://example.org/1</link><source>报社</source></item>'
+            return httpx.Response(200,text='<rss><channel>'+items+'</channel></rss>')
+        rows, notice = collect_trends('特定方向','人工智能分享',[],transport=httpx.MockTransport(transport),now=now)
+        self.assertEqual(queries,['特定方向 when:7d','人工智能 when:7d'])
+        self.assertEqual([row['title'] for row in rows],['人工智能最新研究'])
+        self.assertEqual(notice,'')
+
     def test_x_post_date_is_not_hn_share_date(self):
         now = datetime(2026, 12, 4, tzinfo=timezone.utc)
         def hit(days, domain='x.com'):

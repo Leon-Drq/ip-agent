@@ -6,8 +6,14 @@
   const promptFields = ['prompt-a','prompt-b','prompt-c'];
   const profileFields = {ip_name:'ip-name', industry:'industry', strengths:'strengths', bio:'bio'};
   const letters = ['A','B','C'];
-  const sourceNames={aihot:'AIHOT',x:'X',youtube:'YouTube',hn:'Hacker News'};
-  const sourceInputs=Array.from(ui('sources').querySelectorAll('input'));
+  const sourceNames={news:'相关新闻',aihot:'AIHOT',x:'X',youtube:'YouTube',hn:'Hacker News'};
+  const sourceInputs=Array.from(ui('trend-options').querySelectorAll('input'));
+  const chosenSources=()=>sourceInputs.filter(input=>input.checked).map(input=>input.value);
+  const trendEnabled=settings=>settings.trend_mode??!!settings.topic_sources?.length;
+  function profileSignature(settings){
+    const normalized={...settings,topic_sources:settings.topic_sources||[],trend_mode:trendEnabled(settings)};
+    return JSON.stringify(normalized,Object.keys(normalized).sort());
+  }
   const profilePrefix='ip-agent.script-profile.v1:';
   const roundPrefix='ip-agent.script-round.v1:';
   const savedProfiles=new Map();
@@ -16,7 +22,8 @@
   const active = row => row && ['queued','running'].includes(row.status);
   function error(message=''){ui('error').textContent=message;ui('error').hidden=!message;}
   function currentForm(){
-    return {...values(false),variant_prompts:promptFields.map(id=>ui(id).value.trim()),_profile:profileLink};
+    return {...values(false),topic_sources:chosenSources(),trend_mode:ui('trend-mode').checked,
+      variant_prompts:promptFields.map(id=>ui(id).value.trim()),_profile:profileLink};
   }
   function remember(){try{localStorage.setItem('ip-agent.script-form',JSON.stringify(currentForm()));localStorage.setItem('ip-agent.script-selected',selected||'');}catch{}}
   function values(withId=true){
@@ -24,8 +31,11 @@
     result.prefix_prompt=ui('prefix').value.trim();
     for(const [key,id] of Object.entries(profileFields))result[key]=ui(id).value.trim();
     const planning=result.mode==='profile';
-    const sources=sourceInputs.filter(input=>input.checked).map(input=>input.value);
-    if(planning&&sources.length)result.topic_sources=sources;
+    if(planning&&ui('trend-mode').checked){
+      result.trend_mode=true;
+      const sources=chosenSources();
+      if(sources.length)result.topic_sources=sources;
+    }
     if(planning)result.mode='plan';
     result.variant_count=planning?1:3;
     result.variant_prompts=planning?[]:promptFields.map(id=>ui(id).value.trim());
@@ -37,7 +47,8 @@
   function settingsForProfile(){
     const form=currentForm();
     const keys=['ip_name','industry','audience','strengths','bio','prefix_prompt','variant_prompts','mode','duration','structure','model'];
-    if(form.topic_sources)keys.push('topic_sources');
+    if(form.topic_sources.length)keys.push('topic_sources');
+    keys.push('trend_mode');
     return Object.fromEntries(keys.map(key=>[key,form[key]]));
   }
   function profileMessage(text,problem=false){
@@ -50,7 +61,7 @@
     if(record&&record.revision!==profileLink.revision){
       profileMessage('另一窗口已更新这份档案。重新选择可载入最新版，改名可另存。',true);
     }else if(record){
-      const changed=JSON.stringify(record.settings)!==JSON.stringify(settingsForProfile());
+      const changed=profileSignature(record.settings)!==profileSignature(settingsForProfile());
       profileMessage(changed?'资料或常用设置已修改，点击「保存此 IP」更新。':'已载入「'+record.settings.ip_name+'」。档案保存在'+storage+'。');
     }else{
       profileMessage('档案和常用生成设置保存在'+storage+'。');
@@ -91,7 +102,7 @@
       const existing=JSON.parse(localStorage.getItem(profilePrefix+key));
       if(existing){
         if(previous?.key!==key){
-          if(JSON.stringify(existing.settings)===JSON.stringify(settings))return {key,revision:existing.revision};
+          if(profileSignature(existing.settings)===profileSignature(settings))return {key,revision:existing.revision};
           throw new Error('已有同名 IP。请选择已有档案后修改，或换个名称另存。');
         }
         if(existing.revision!==previous.revision)throw new Error('另一窗口已更新档案，请重新选择该 IP 后再保存，或改名另存。');
@@ -143,6 +154,7 @@
     }
   }
   function fill(request){
+    ui('trend-mode').checked=trendEnabled(request);
     for(const input of sourceInputs)input.checked=!!request.topic_sources?.includes(input.value);
     profileLink=savedProfiles.has(request._profile?.key)?request._profile:null;
     ui('profile-select').value=profileLink?.key||'';
@@ -161,7 +173,7 @@
       const settings=settingsForProfile();
       const key=settings.ip_name.normalize('NFKC').toLocaleLowerCase();
       const match=savedProfiles.get(key);
-      if(match&&JSON.stringify(match.settings)===JSON.stringify(settings))profileLink={key,revision:match.revision};
+      if(match&&profileSignature(match.settings)===profileSignature(settings))profileLink={key,revision:match.revision};
       ui('profile-select').value=profileLink?.key||'';
     }
     modeChanged();
@@ -169,12 +181,18 @@
   function modeChanged(){
     const mode=ui('mode').value;
     ui('sources').hidden=mode!=='profile';
+    const trending=ui('trend-mode').checked;
+    ui('trend-options').hidden=!trending;
+    ui('trend-hint').textContent=trending?'用本轮方向在 Google 新闻检索近 7 天的报道，找不到匹配时再按行业检索。':'常规选题，只根据 IP 资料和本轮方向策划。';
     ui('prompt-options').hidden=mode==='profile';
     ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
     ui('topic').placeholder=mode==='profile'?'可缩小范围，例如：第一次去迪拜注册公司':'例如：第一次注册公司怎么选地址？';
     ui('topic').required=mode==='topic';
     const hasBrief=[...Object.values(profileFields),'audience','topic'].some(id=>ui(id).value.trim());
     ui('topic').setCustomValidity(mode==='profile'&&!hasBrief?'请填写上方任一项 IP 资料，或在这里输入选题方向。':'');
+    if(mode==='profile'&&trending&&!ui('topic').value.trim()&&!ui('industry').value.trim()){
+      ui('topic').setCustomValidity('请填写本次选题方向或行业，用于搜索本周热点。');
+    }
     ui('reference').required=mode==='rewrite';
     ui('reference-label').textContent=mode==='rewrite'?'参考文案（必填）':'参考文案（选填）';
     if(mode==='rewrite')ui('extra').open=true;
@@ -244,14 +262,16 @@
           note.append(link,' ');
         }
         text.append(note);
+      }else if(task.request?.trend_mode){
+        const note=document.createElement('small');note.textContent='常规选题';text.append(note);
       }
       label.append(box,text);
       if(written.has(index)){const done=document.createElement('small');done.textContent='已成稿';label.append(done);}
       return label;
     });
     ui('ideas').replaceChildren(...items);
-    ui('pick-message').textContent=task.error||'';
-    ui('pick-message').hidden=!task.error;
+    ui('pick-message').textContent=task.error||task.trend_notice||'';
+    ui('pick-message').hidden=!ui('pick-message').textContent;
   }
   function draftLabel(index){
     return task.ideas?'第 '+(task.drafts[index].idea_index+1)+' 题':letters[index]+' 稿';
@@ -420,7 +440,7 @@
     try{
       await save();if(!caps)throw new Error('口播文案后台尚未加载，请重启工作室后刷新。');if(!caps.configured){ui('connection').open=true;ui('key').focus();throw new Error('请先连接 OpenRouter，再生成文案。');}
       const input=values();
-      if(input.topic_sources&&!caps.topic_sources)throw new Error('请更新工作室后台，再使用近七天选题来源。');
+      if(input.trend_mode&&!caps.trend_search)throw new Error('请更新工作室后台，再使用实时热点辅助。');
       remember();const row=await send('/api/scripts',input);newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
       ui('results-heading').scrollIntoView({block:'start'});
     }catch(e){error(e.message);}finally{submitting=false;controls();}

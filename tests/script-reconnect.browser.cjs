@@ -13,6 +13,14 @@ const {chromium} = require('playwright');
   });
   try {
     const page = await browser.newPage();
+    await page.addInitScript(()=>{
+      const key='ip-agent.script-profile.v1:旧科技档案';
+      if(!localStorage.getItem(key)){
+        localStorage.setItem(key,JSON.stringify({revision:'old',settings:{
+          ip_name:'旧科技档案',industry:'科技',mode:'plan',topic_sources:['youtube']
+        }}));
+      }
+    });
     let online = false;
     let submissions = 0;
     let input;
@@ -26,7 +34,7 @@ const {chromium} = require('playwright');
       if (pathname.startsWith('/api/scripts')) {
         if (!online) return route.fulfill({status:503, json:{detail:'工作室离线'}});
         if (pathname.endsWith('/capabilities')) return url ? route.continue()
-          : route.fulfill({json:{configured:true, version:4, topic_sources:true, models:[{id:model,name:'测试模型'}], default_model:model}});
+          : route.fulfill({json:{configured:true, version:4, topic_sources:true, trend_search:true, models:[{id:model,name:'测试模型'}], default_model:model}});
         if (pathname === '/api/scripts' && request.method() === 'POST') {
           submissions++;
           input = request.postDataJSON();
@@ -51,6 +59,10 @@ const {chromium} = require('playwright');
     assert.equal(await page.locator('#script-service-notice').isVisible(), true);
     await page.locator('#script-ip-name').fill('恢复测试');
     await page.locator('#script-prefix').fill('保留当前提示词');
+    assert.equal(await page.locator('#script-trend-mode').isChecked(),false);
+    await page.locator('#script-industry').fill('AI 科技分享');
+    await page.locator('#script-trend-mode').check();
+    await page.locator('#script-trend-options summary').click();
     await page.locator('#script-sources input[value="aihot"]').check();
     await page.locator('#script-sources input[value="youtube"]').check();
     online = true;
@@ -65,10 +77,33 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>document.querySelectorAll('#script-ideas input').length===10);
     assert.equal(submissions, 1);
     assert.equal(input.mode, 'plan');
+    assert.equal(input.trend_mode,true);
     assert.deepEqual(input.topic_sources,['aihot','youtube']);
     const first = page.locator('#script-ideas label').first();
     assert.equal(await first.getByRole('link',{name:'原始报道'}).getAttribute('href'),'https://example.org/news');
     assert.equal(await first.getByRole('link',{name:'AIHOT 阅读页'}).getAttribute('href'),'https://aihot.news/items/test');
+    await page.locator('#script-trend-mode').uncheck();
+    assert.equal(await page.locator('#script-trend-options').isVisible(),false);
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/scripts')&&r.request().method()==='POST'),generate.click()]);
+    assert.equal(submissions,2);
+    assert.equal(input.trend_mode,undefined);
+    assert.equal(input.topic_sources,undefined);
+    const profile=page.locator('#script-profile-select'), trend=page.locator('#script-trend-mode');
+    await profile.selectOption({label:'旧科技档案'});
+    await page.waitForFunction(()=>document.querySelector('#script-trend-mode').checked);
+    await trend.uncheck();
+    await page.locator('#script-profile-save').click();
+    await page.waitForFunction(()=>document.querySelector('#script-profile-status').textContent.includes('已保存'));
+    await page.locator('#script-profile-new').click();
+    await profile.selectOption({label:'旧科技档案'});
+    await page.waitForFunction(()=>document.querySelector('#script-ip-name').value==='旧科技档案');
+    assert.equal(await trend.isChecked(),false);
+    assert.equal(await page.locator('#script-sources input[value="youtube"]').isChecked(),true);
+    await trend.check();
+    await page.locator('#script-profile-save').click();
+    await page.locator('#script-profile-new').click();
+    await profile.selectOption({label:'旧科技档案'});
+    await page.waitForFunction(()=>document.querySelector('#script-trend-mode').checked);
     assert.equal(input.ip_name, '恢复测试');
     assert.equal(input.prefix_prompt, '保留当前提示词');
     console.log('PASS: reconnected without reload, preserved form, generated 10 fixture topics on a single click');

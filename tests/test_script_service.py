@@ -260,6 +260,27 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.service.get(row['id'])['status'],'failed')
         self.assertFalse(self.calls)
 
+    def test_optional_weekly_trends_without_extra_feeds(self):
+        source = {'platform':'news','title':'本周新进展','url':'https://example.org/report'}
+        ideas = [dict(topic=f'问题{i}',angle='切口',source_id=1 if i==0 else 0) for i in range(10)]
+        self.content = json.dumps({'ideas':ideas})
+        row = self.create(mode='plan',trend_mode=True,industry='科技').json()
+        with patch('script_service.collect_trends',return_value=([source],'')) as search:
+            self.service.process(row['id'])
+        search.assert_called_once_with(row['request']['topic'],'科技',[])
+        saved = self.service.get(row['id'])
+        self.assertEqual(saved['ideas'][0]['source'],source)
+        self.assertNotIn('source',saved['ideas'][1])
+
+    def test_explicit_evergreen_skips_all_search(self):
+        self.content = json.dumps({'ideas':[dict(topic=f'问题{i}',angle='常规切口') for i in range(10)]})
+        row = self.create(mode='plan',trend_mode=False,topic_sources=['x']).json()
+        with patch('script_service.collect_trends') as news, patch('script_service.collect_sources') as feeds:
+            self.service.process(row['id'])
+        news.assert_not_called()
+        feeds.assert_not_called()
+        self.assertEqual(self.service.get(row['id'])['status'],'choosing')
+
     def test_partial_stop_resume_and_prevent_invalid_selections(self):
         row = self.topic_plan()
         path = '/api/scripts/' + row['id']

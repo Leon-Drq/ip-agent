@@ -12,7 +12,7 @@ from typing import Literal
 from urllib.parse import quote
 from urllib.request import getproxies
 
-from topic_sources import collect_sources, SourceKey
+from topic_sources import collect_sources, collect_trends, SourceKey
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -55,6 +55,7 @@ class ScriptInput(BaseModel):
     mode: Literal['plan', 'profile', 'topic', 'rewrite'] = 'topic'
     topic: str = Field(default='', max_length=500)
     topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)
+    trend_mode: bool | None = None
     ip_name: str = Field(default='', max_length=120)
     industry: str = Field(default='', max_length=200)
     strengths: str = Field(default='', max_length=1500)
@@ -71,6 +72,8 @@ class ScriptInput(BaseModel):
 
     @model_validator(mode='after')
     def meaningful_input(self):
+        if self.trend_mode and (self.mode != 'plan' or not (self.topic or self.industry)):
+            raise ValueError('请填写行业或本次选题方向，再开启实时热点辅助。')
         if self.topic_sources and (self.mode != 'plan' or len(set(self.topic_sources)) != len(self.topic_sources)):
             raise ValueError('热点来源仅用于先选题再写稿，每个来源可选择一次。')
         if self.variant_prompts and (len(self.variant_prompts) != self.variant_count or
@@ -130,6 +133,14 @@ class SourcedIdea(TopicIdea):
 
 class SourcedPlan(TopicPlan):
     ideas: list[SourcedIdea] = Field(min_length=10, max_length=10)
+
+
+class AssistedIdea(TopicIdea):
+    source_id: int = Field(ge=0, description='相关线索的编号，常规选题填 0')
+
+
+class AssistedPlan(TopicPlan):
+    ideas: list[AssistedIdea] = Field(min_length=10, max_length=10)
 
 
 class WriteTopics(BaseModel):
@@ -207,7 +218,7 @@ class OpenRouterWriter:
         except RuntimeError:
             configured = False
             message = '密钥属于其他系统用户，请在当前工作室重新连接 OpenRouter。'
-        return {'version': 4, 'topic_sources': True, 'configured': configured, 'provider': 'openrouter',
+        return {'version': 4, 'topic_sources': True, 'trend_search': True, 'configured': configured, 'provider': 'openrouter',
                 'default_model': DEFAULT_MODEL, 'models': self.models(), 'message': message}
 
     def request(self, method, path, key, payload=None):
@@ -265,8 +276,13 @@ class OpenRouterWriter:
         key = self.key()
         if not key:
             raise RuntimeError('请先连接 OpenRouter，再生成口播文案。')
-        brief = values.model_dump(exclude={'request_id', 'model', 'variant_count', 'prefix_prompt', 'variant_prompts', 'topic_sources'})
-        references = collect_sources(values.topic_sources) if values.mode == 'plan' and values.topic_sources else []
+        brief = values.model_dump(exclude={'request_id', 'model', 'variant_count', 'prefix_prompt', 'variant_prompts', 'topic_sources', 'trend_mode'})
+        references, trend_notice = [], ''
+        if values.mode == 'plan':
+            if values.trend_mode:
+                references, trend_notice = collect_trends(values.topic, values.industry, values.topic_sources)
+            elif values.trend_mode is None and values.topic_sources:
+                references = collect_sources(values.topic_sources)
         if references:
             brief['近七天线索'] = [dict(item, source_id=i) for i, item in enumerate(references, 1)]
         if source:
@@ -300,7 +316,13 @@ class OpenRouterWriter:
                             '每篇均遵循上述字段要求、目标时长与创作资料。'
                             '围绕同一主题和指定表达方式，选取不同的开头、叙述切口和论证路径，'
                             '只换措辞不算不同版本。不要在标题或正文里写版本编号。')
-        if references:
+        if values.trend_mode and values.mode == 'plan':
+            instruction += (' 优先判断线索与本轮方向、行业和受众是否相关，只用相关热点辅助。不要硬凑新闻、日期和热度。'
+                            '没有合适线索的题目按受众长期关心的问题策划。HN 日期为分享时间。')
+            if references:
+                schema = AssistedPlan
+                instruction += ' 使用热点的题目填写实际依据的 source_id；常规题目填 0。'
+        elif references:
             schema = SourcedPlan
             instruction += (' 每个选题必须依据一条给定线索，填写它的 source_id 并结合 IP 的受众给出不同切入点。'
                             '尽量覆盖所选来源，HN 的日期是社区分享时间。不得把分享或关注等同于新发布或全网热度。')
@@ -336,7 +358,12 @@ class OpenRouterWriter:
                     index = idea.pop('source_id')
                     if index > len(references):
                         raise RuntimeError('模型返回的来源编号无效，请重新生成。')
-                    idea['source'] = references[index-1]
+                    if index:
+                        idea['source'] = references[index-1]
+            if values.trend_mode and references and not any('source' in idea for idea in result['ideas']):
+                trend_notice = (trend_notice+' 本轮新闻与 IP 方向匹配度较低，以下按常规选题策划。').strip()
+            if trend_notice:
+                result['trend_notice'] = trend_notice
             if values.mode == 'plan':
                 unique = {re.sub(r'[\W_]+', '', idea['topic']).casefold() for idea in result['ideas']}
                 if '' in unique or len(unique) != 10:
@@ -448,7 +475,7 @@ class ScriptService:
             if row['status'] != 'running' or row['write_id'] != batch['write_id']:
                 return
             idea = row['ideas'][index]
-            brief = settings.model_copy(update={'mode': 'topic', 'topic': idea['topic'], 'topic_sources': []})
+            brief = settings.model_copy(update={'mode': 'topic', 'topic': idea['topic'], 'topic_sources': [], 'trend_mode': False})
             kwargs = {'angle': idea['angle'], 'focus': settings.topic}
             if 'source' in idea:
                 kwargs['source'] = idea['source']
