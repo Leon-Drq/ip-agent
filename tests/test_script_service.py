@@ -68,6 +68,65 @@ class ScriptTests(unittest.TestCase):
         self.service.process(row['id'])
         return self.client.get('/api/scripts/' + row['id']).json()
 
+    def test_article_to_spoken_three_routes(self):
+        source = '原文标题\n' + '只向测试用户开放。' * 1600
+        drafts = [{'title': label, 'titles': ['标题一','标题二','标题三'],
+                   'hooks': [f'{label}，公开了？', f'{label}，谁能用？', f'{label}，得等多久？'],
+                   'body': f'{label}这次更新，只有拿到邀请的人能打开。',
+                   'ending': '先看你的账号有没有收到邀请。', 'notes': ['确认测试范围。']}
+                  for label in ['第一版','第二版','第三版']]
+        self.assertTrue(self.client.get('/api/scripts/capabilities').json()['article_to_spoken'])
+        self.content = json.dumps({'drafts': drafts})
+        response = self.create(topic='', mode='article_to_spoken', reference=source, duration=180,
+                               variant_count=3, structure='tech', industry='AI',
+                               prefix_prompt='自然一点', variant_prompts=['短句','','加一个问题'])
+        response.raise_for_status()
+        sid = response.json()['id']
+        with patch('script_service.collect_trends') as search:
+            self.service.process(sid)
+            search.assert_not_called()
+        row = self.service.get(sid)
+        self.assertEqual(row['status'], 'completed', row.get('error'))
+        self.assertEqual(len(self.calls), 1)
+        payload = json.loads(self.calls[0].content)
+        messages = payload['messages']
+        self.assertIn('科技博主解说', messages[0]['content'])
+        self.assertIn('C 观点追问', messages[0]['content'])
+        self.assertNotIn(source, messages[0]['content'])
+        self.assertIn('短句', messages[1]['content'])
+        brief = json.loads(messages[-1]['content'])
+        self.assertEqual(brief['reference'], source)
+        self.assertIn('540–720', brief['每稿节奏'])
+        self.assertEqual(brief['IP 资料']['行业'], 'AI')
+        for item, original in zip(row['drafts'], drafts):
+            self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['body'],original['ending']]))
+            self.assertNotIn('body', item)
+        self.assertEqual(self.client.get('/api/scripts?kind=article').json(), [])
+        text = row['script'].replace(row['hooks'][0], row['hooks'][2])
+        saved = self.client.put('/api/scripts/'+sid, json=dict(revision=row['revision'], title=row['title'],
+                                                             script=text, select_index=1)).json()
+        self.assertEqual(saved['drafts'][0]['script'], text)
+        self.assertEqual(saved['script'], row['drafts'][1]['script'])
+        self.assertEqual(saved['request']['reference'], source)
+
+    def test_article_to_spoken_input_boundaries(self):
+        for params in [dict(reference=' '), dict(reference='https://mp.weixin.qq.com/s/example'),
+                       dict(reference='例'*30001), dict(reference='文章内容', content_kind='article')]:
+            self.assertEqual(self.create(mode='article_to_spoken', **params).status_code, 422)
+        self.assertEqual(self.create(mode='rewrite', reference='例'*12001).status_code, 422)
+        self.assertEqual(self.create(mode='topic', content_kind='article', structure='tech').status_code, 422)
+        self.assertFalse(self.calls)
+
+    def test_article_to_spoken_rejects_missing_ending_and_repeated_middle(self):
+        take = dict(title='示例', titles=['甲','乙','丙'], hooks=['甲','乙','丙'],
+                    body='这个功能只有内测用户才看得到。', ending='先确认账号。', notes=[])
+        for i, drafts in enumerate([[take]*3, [take,take,{**take, 'ending':''}]]):
+            self.content = json.dumps({'drafts':drafts})
+            row = self.create(request_id=str(i)*32, mode='article_to_spoken', reference='测试正文', variant_count=3).json()
+            self.service.process(row['id'])
+            self.assertEqual(self.service.get(row['id'])['status'], 'failed')
+        self.assertEqual(len(self.calls), 2)
+
     def test_news_analysis_plans_and_rewrites_in_both_formats(self):
         article = '报道摘录：工具开始提供离线模式，目前仅开放给测试用户。'
         ideas = [{'topic': f'待查问题{i}', 'angle': f'切口{i}'} for i in range(10)]

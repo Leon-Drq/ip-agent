@@ -1,4 +1,5 @@
 'use strict';
+let openArticleAsSpoken;
 for (const route of ['scripts', 'articles']) initializeWritingPage(route);
 
 function initializeWritingPage(route) {
@@ -180,6 +181,7 @@ function initializeWritingPage(route) {
     }
   }
   function fill(request){
+    if(!article)ui('undo-import').hidden=true;
     ui('trend-mode').checked=trendEnabled(request);
     for(const input of sourceInputs)input.checked=!!request.topic_sources?.includes(input.value);
     profileLink=savedProfiles.has(request._profile?.key)?request._profile:null;
@@ -206,6 +208,14 @@ function initializeWritingPage(route) {
     modeChanged();
   }
   const referencePlaceholder=ui('reference').placeholder;
+  const emptyHint=ui('empty').querySelector('p').textContent;
+  const adapting=()=>!article&&ui('mode').value==='article_to_spoken';
+  const routes=['反差开场','场景切入','观点追问'];
+  let previousArticleForm=null,transferring=false;
+  if(!article)ui('reference').addEventListener('invalid',()=>{ui('extra').open=true;});
+  if(!article)ui('mode').addEventListener('input',()=>{
+    if(adapting())ui('structure').value='tech';
+  });
   function modeChanged(){
     const mode=ui('mode').value;
     ui('sources').hidden=mode!=='profile';
@@ -213,7 +223,7 @@ function initializeWritingPage(route) {
     ui('trend-options').hidden=!trending;
     ui('trend-hint').textContent=trending?'用本轮方向在 Google 新闻检索近 7 天的报道，找不到匹配时再按行业检索。':'常规选题，只根据 IP 资料和本轮方向策划。';
     if(!article)ui('prompt-options').hidden=mode==='profile';
-    ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:article?'文章主题':'这次要讲的主题',rewrite:'改写方向（选填）'}[mode];
+    ui('topic-label').textContent={profile:'本次选题方向（选填）',topic:article?'文章主题':'这次要讲的主题',rewrite:'改写方向（选填）',article_to_spoken:'口播侧重点（选填）'}[mode];
     ui('topic').placeholder=mode==='profile'?'可缩小范围，例如：第一次去迪拜注册公司':'例如：第一次注册公司怎么选地址？';
     const news=ui('structure').value==='news_analysis';
     if(news)ui('topic').placeholder=mode==='profile'?'例如：本周 AI 编程工具有哪些值得关注的变化？':'例如：这次变化会怎么影响使用这款工具的人？';
@@ -226,7 +236,31 @@ function initializeWritingPage(route) {
     }
     ui('reference').required=mode==='rewrite';
     ui('reference-label').textContent=(article?'参考文章':'参考文案')+(mode==='rewrite'?'（必填）':'（选填）');
-    if(mode==='rewrite')ui('extra').open=true;
+    if(!article){
+      const convert=adapting(),source=ui('reference'),text=source.value.trim();
+      const limit=convert?30000:12000;
+      const length=Array.from(text).length;
+      source.required=convert||mode==='rewrite';
+      // Validate the whole paste instead of silently clipping the end of a long article.
+      source.removeAttribute('maxlength');
+      const linkOnly=convert&&/^https?:\/\/\S+$/i.test(text);
+      const issue=length>limit?'正文超过 '+limit+' 字，请精简后再生成。':linkOnly?'请粘贴公众号正文，不能只填链接。':convert&&!text?'请粘贴公众号文章正文。':'';
+      source.setCustomValidity(issue);
+      source.rows=convert?7:3;
+      ui('adapt').hidden=!convert;
+      ui('extra').classList.toggle('adapting',convert);
+      ui('extra-label').textContent=convert?'公众号原文与补充信息':'参考文案与补充信息';
+      ui('reference-meta').hidden=!convert&&length<=limit;
+      ui('reference-count').textContent=issue&&text?issue:length.toLocaleString('zh-CN')+' / '+limit.toLocaleString('zh-CN')+' 字';
+      ui('reference-count').toggleAttribute('data-error',!!issue&&!!text);
+      ui('empty').querySelector('p').textContent=convert?'粘贴公众号正文，一次生成三篇可直接配音的口播稿。每篇都有三个开场可选。':mode==='profile'?emptyHint:'生成三篇口播稿后，可以在这里对比、编辑和配音。';
+      if(convert){
+        ui('topic').placeholder='例如，挑出最省时间的两个用法，讲给第一次用 AI 的人听。';
+        ui('reference-label').textContent='公众号正文（必填）';
+        source.placeholder='粘贴文章标题和正文，保留重要数字、出处和限制条件。仅填链接无法读取原文。';
+      }
+    }
+    if(mode==='rewrite'||adapting()||!ui('reference').validity.valid)ui('extra').open=true;
     controls();showProfileState();remember();
   }
   function controls(){
@@ -235,12 +269,20 @@ function initializeWritingPage(route) {
     ui('profile-new').disabled=profileBusy||submitting||initializing;
     ui('generate').disabled=submitting||initializing||!caps;
     ui('connect').disabled=connectBusy||initializing||!caps;
-    ui('generate').textContent=submitting?'正在提交…':ui('mode').value==='profile'?'生成 10 个选题':article?'生成文章':'生成三篇口播稿';
+    ui('generate').textContent=submitting?'正在提交…':ui('mode').value==='profile'?'生成 10 个选题':article?'生成文章':adapting()?'转成三篇口播稿':'生成三篇口播稿';
     ui('again').textContent=ui('mode').value==='profile'?'再出 10 个选题':article?'再写一篇':'再生成三篇';
     if(!article)ui('prompt-options').hidden=ui('mode').value==='profile';
     if(task?.ideas)pickControls();
     ui('save').disabled=!dirty||!!saving;
-    if(!article)ui('use').disabled=!!saving;
+    if(article)ui('to-spoken').disabled=!!saving||submitting||transferring;
+    else{
+      ui('use').disabled=!!saving;
+      const opening=ui('body').value.split('\n\n')[0];
+      for(const button of ui('hooks').querySelectorAll('button')){
+        button.setAttribute('aria-pressed',String(button.textContent===opening));
+        button.disabled=!!saving||submitting;
+      }
+    }
     ui('again').disabled=submitting||initializing||!caps;
     for(const button of ui('candidates').querySelectorAll('button'))button.disabled=!!saving||submitting||button.getAttribute('aria-pressed')==='true';
     const text=ui('body').value, count=text.replace(/\s/g,'').length;
@@ -334,7 +376,7 @@ function initializeWritingPage(route) {
       const header=document.createElement('div');
       header.className='script-card-heading';
       const label=document.createElement('span');
-      label.textContent=task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
+      label.textContent=task.request.mode==='article_to_spoken'?letters[index]+' · '+routes[index]:task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
       header.append(label,button);
       card.append(header);
       if(draft.topic){
@@ -348,6 +390,37 @@ function initializeWritingPage(route) {
     });
     ui('editor-heading').textContent='编辑 '+draftLabel(task.selected_index);
   }
+  function drawOpenings(row){
+    const target=ui('hooks');
+    const convert=!article&&row.request.mode==='article_to_spoken';
+    if(!article){
+      ui('variants-summary').textContent=convert?'点击切换开场 · 不额外计费':'其他标题与开场';
+      ui('variants-summary').parentElement.open=convert;
+    }
+    if(!convert){list(target,row.hooks);return;}
+    target.replaceChildren();
+    for(const hook of row.hooks){
+      const button=document.createElement('button');
+      button.type='button';button.className='script-opening';
+      button.textContent=hook;
+      button.setAttribute('aria-label','换用开场 '+hook);
+      button.onclick=()=>{
+        if(task?.id!==row.id||saving||submitting)return;
+        const area=ui('body'),text=area.value;
+        const current=row.hooks.find(line=>text.startsWith(line+'\n\n'));
+        if(!current){
+          toast('首段已手动修改，保留现有内容。可以选中下方开场文字复制。');
+          return;
+        }
+        if(current===hook)return;
+        const next=hook+text.slice(current.length);
+        if(next.length>area.maxLength){toast('正文超过字数上限，请先精简。');return;}
+        area.value=next;area.dispatchEvent(new Event('input',{bubbles:true}));
+        area.scrollTop=0;area.focus({preventScroll:true});area.scrollIntoView({block:'center'});
+      };
+      target.append(button);
+    }
+  }
   function drawTask(load=false){
     ui('empty').hidden=!!task;ui('result').hidden=!task;if(!task){controls();return;}
     drawIdeas();
@@ -358,7 +431,7 @@ function initializeWritingPage(route) {
     if(load&&task.status==='completed'){
       drawComparison();
       ui('title').value=task.title;ui('body').value=task.script;dirty=false;
-      list(ui('titles'),task.titles);list(ui('hooks'),task.hooks);
+      list(ui('titles'),task.titles);drawOpenings(task);
       ui('notes').replaceChildren();for(const note of task.notes||[]){const p=document.createElement('p');p.textContent=note;ui('notes').append(p);}ui('notes-wrap').hidden=!task.notes?.length;
       const modelId=task.draft_model||task.request.model;
       const model=caps?.models.find(m=>m.id===modelId)?.name||modelId;
@@ -473,8 +546,11 @@ function initializeWritingPage(route) {
     try{
       await save();if(!caps)throw new Error(medium+'后台尚未加载，请重启工作室后刷新。');if(!caps.configured){ui('connection').open=true;ui('key').focus();throw new Error('请先连接 OpenRouter，再生成文案。');}
       const input=values();
+      if((adapting()||input.structure==='tech')&&!caps.article_to_spoken)throw new Error('请更新工作室后台，再使用文章转口播和科技博主解说。');
       if(input.trend_mode&&!caps.trend_search)throw new Error('请更新工作室后台，再使用实时热点辅助。');
-      remember();const row=await send('/api/scripts',input);newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
+      remember();const row=await send('/api/scripts',input);
+      if(!article){previousArticleForm=null;ui('undo-import').hidden=true;}
+      newDraft=false;task=row;selected=row.id;dirty=false;put(row);drawTask();remember();
       ui('results-heading').scrollIntoView({block:'start'});
     }catch(e){error(e.message);}finally{submitting=false;controls();}
   }
@@ -540,10 +616,59 @@ function initializeWritingPage(route) {
   ui('save').onclick=()=>save().then(()=>toast(medium+'已保存。')).catch(e=>error(e.message));
   ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(article?ui('title').value+'\n\n'+ui('body').value:ui('body').value);toast(medium+'已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
   ui('download').onclick=async()=>{try{await save();const link=document.createElement('a');link.href=`/api/scripts/${selected}/export`;link.download='';link.click();}catch(e){error(e.message);}};
+  if(article){
+    ui('to-spoken').onclick=async()=>{
+      const button=ui('to-spoken');
+      if(button.disabled||submitting)return;
+      transferring=true;controls();
+      try{
+        error();
+        const row=await save();
+        if(!row||row.id!==selected||row.status!=='completed')throw new Error('请先打开一篇已保存的文章。');
+        await openArticleAsSpoken(row);
+      }catch(e){error(e.message);toast(e.message);}
+      finally{transferring=false;controls();}
+    };
+  }else{
+    openArticleAsSpoken=async row=>{
+      if(submitting||profileBusy)throw new Error('请等口播页完成当前操作再带入文章。');
+      const epoch=++selectionEpoch;
+      await save();
+      if(!caps)await capabilities();
+      if(!caps?.article_to_spoken)throw new Error('文章转口播暂不可用，请检查后台连接后再试。');
+      try{await loadProfiles();}catch{profileMessage('暂时无法读取 IP 档案，将使用文章资料。',true);}
+      if(epoch!==selectionEpoch)throw new Error('当前口播稿已切换，请重新带入文章。');
+      let previous=loaded?currentForm():null;
+      if(!previous)try{previous=JSON.parse(localStorage.getItem(storage+'-form'));}catch{}
+      const source=row.request||{};
+      const key=(source.ip_name||'').normalize('NFKC').toLocaleLowerCase();
+      const profile=savedProfiles.get(key);
+      const same=previous&&(previous.ip_name||'').normalize('NFKC').toLocaleLowerCase()===key;
+      const preferences=same?previous:profile?writingSettings(profile.settings):{};
+      const base={...blankForm,...preferences};
+      if(source.ip_name||source.industry||source.audience){
+        for(const name of [...Object.keys(profileFields),'audience'])base[name]=source[name]||'';
+      }
+      if(!preferences.model)base.model=source.model||caps?.default_model||blankForm.model;
+      if(previous)try{sessionStorage.setItem(roundPrefix+(previous._profile?.key||''),JSON.stringify(previous));}catch{}
+      newDraft=true;task=null;selected=null;dirty=false;
+      fill({...base,mode:'article_to_spoken',structure:'tech',topic:'',context:'',
+        reference:row.title+'\n\n'+row.script,_profile:profile?{key,revision:profile.revision}:null});
+      previousArticleForm=previous;
+      ui('undo-import').hidden=!previous;
+      drawHistory();drawTask();error();navigate('scripts');
+      toast('已带入文章，确认时长和表达方式后再生成。');
+      requestAnimationFrame(()=>ui('mode').scrollIntoView({block:'center'}));
+    };
+    ui('undo-import').onclick=()=>{
+      if(!previousArticleForm||submitting)return;
+      fill(previousArticleForm);previousArticleForm=null;ui('undo-import').hidden=true;
+    };
+  }
   if(!article)ui('use').onclick=async()=>{try{await save();const text=ui('body').value.trim();if(!text)return;newCreation();$('script').value=text;countText();$('script').focus();toast('文案已带入创作页，选择声音和数字人即可生成视频。');}catch(e){error(e.message);}};
   ui('again').onclick=()=>ui('form').requestSubmit();ui('retry').onclick=()=>ui('form').requestSubmit();
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
-  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';modeChanged();drawHistory();drawTask();error();ui('topic').focus();}catch(e){error(e.message);}};
+  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';previousArticleForm=null;if(!article)ui('undo-import').hidden=true;modeChanged();drawHistory();drawTask();error();ui(adapting()?'reference':'topic').focus();}catch(e){error(e.message);}};
   let lastListError='';
   function historyRefreshError(message){
     const status=ui('history-status');
@@ -593,7 +718,7 @@ function initializeWritingPage(route) {
         }catch{}
       }
       await refresh();
-      if(remembered&&(last===selected||(!last&&!selected))){
+      if(remembered&&!previousArticleForm&&(last===selected||(!last&&!selected))){
         if(remembered.mode==='topic'&&remembered.ip_name===undefined&&task?.request.variant_count!==3)remembered.mode='profile';
         fill(remembered);
       }

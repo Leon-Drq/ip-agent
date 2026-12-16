@@ -53,3 +53,15 @@ class ProfileTests(unittest.TestCase):
                                                  'settings': {**spoken, 'duration': 90}})
                 result.raise_for_status()
                 self.assertEqual(result.json()['settings']['article_writing'], article)
+
+    def test_article_to_spoken_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = FastAPI()
+            app.include_router(profile_router(Path(folder)))
+            settings = dict(ip_name='科技号', industry='科技', audience='', strengths='', bio='',
+                            prefix_prompt='', variant_prompts=['','',''], mode='article_to_spoken',
+                            duration=180, structure='tech', model='example')
+            with TestClient(app) as client:
+                saved = client.post('/api/desktop-script-profiles', json={'settings': settings})
+                saved.raise_for_status()
+                self.assertEqual(saved.json()['settings']['mode'], 'article_to_spoken')

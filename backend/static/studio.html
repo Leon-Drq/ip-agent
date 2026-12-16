@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=wechat-articles-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=article-voice-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
   <link rel="stylesheet" href="/static/video-batch.css?v=1">
 </head>
@@ -101,10 +101,15 @@
               <div><label for="script-topic" id="script-topic-label">本次选题方向（选填）</label><textarea id="script-topic" rows="2" maxlength="500" placeholder="可缩小范围，例如：第一次去迪拜注册公司"></textarea></div>
             </div>
             <div class="script-setting-fields">
-              <div><label for="script-mode">生成方式</label><select id="script-mode"><option value="profile">先选题，再写稿</option><option value="topic">同一主题写三版</option><option value="rewrite">改写参考文案</option></select></div>
+              <div><label for="script-mode">生成方式</label><select id="script-mode"><option value="profile">先选题，再写稿</option><option value="topic">同一主题写三版</option><option value="rewrite">改写参考文案</option><option value="article_to_spoken">公众号文章转口播</option></select></div>
               <div><label for="script-duration">每篇时长</label><select id="script-duration"><option value="30">30 秒</option><option value="60" selected>60 秒</option><option value="90">90 秒</option><option value="180">3 分钟</option></select></div>
-              <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="news_analysis">新闻解读</option><option value="product">产品种草</option></select></div>
+              <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="news_analysis">新闻解读</option><option value="product">产品种草</option><option value="tech">科技博主解说</option></select></div>
               <div><label for="script-model">文案模型</label><select id="script-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
+            </div>
+            <div id="script-adapt" class="script-adapt" hidden>
+              <div><strong>A · 反差开场</strong><span>先说意外结果，再讲清原因</span></div>
+              <div><strong>B · 场景切入</strong><span>带入具体任务，讲清怎么用</span></div>
+              <div><strong>C · 观点追问</strong><span>追问适用条件，给出判断</span></div>
             </div>
             <details id="script-prompt-options" class="script-disclosure"><summary>分别测试 A、B、C 提示词</summary>
               <div class="script-prompt-fields">
@@ -128,8 +133,9 @@
                 <small>X 帖子取自 Hacker News 分享，YouTube 取自 Google DeepMind、Two Minute Papers 和 Fireship。</small>
               </details>
             </fieldset>
-            <details id="script-extra" class="script-disclosure"><summary>参考文案与补充信息</summary>
-              <div class="script-brief-fields"><div><label for="script-reference" id="script-reference-label">参考文案（选填）</label><textarea id="script-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文案"></textarea></div>
+            <details id="script-extra" class="script-disclosure"><summary id="script-extra-label">参考文案与补充信息</summary>
+              <div class="script-brief-fields"><div><label for="script-reference" id="script-reference-label">参考文案（选填）</label><textarea id="script-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文案"></textarea>
+                <div id="script-reference-meta" class="script-hint" hidden><span id="script-reference-count"></span><button type="button" class="link-button" id="script-undo-import" hidden>恢复带入前的填写内容</button></div></div>
                 <div><label for="script-context">补充信息（选填）</label><textarea id="script-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
             </details>
           </form>
@@ -168,7 +174,7 @@
               <div class="script-output-meta"><span id="script-count">0 字</span><span id="script-save-state" aria-live="polite"></span></div>
               <div class="script-actions"><button id="script-use" class="button dark" type="button">用于数字人视频</button><button id="script-copy" class="button" type="button">复制正文</button><button id="script-save" class="button" type="button">保存修改</button><button id="script-download" class="button" type="button">下载 TXT</button><button id="script-again" class="button" type="button">再生成三篇</button></div>
               <p id="script-result-model" class="script-hint"></p>
-              <details class="script-variants"><summary>其他标题与开场</summary><h3>备选标题</h3><div id="script-titles"></div><h3>备选开场</h3><div id="script-hooks"></div></details>
+              <details class="script-variants"><summary id="script-variants-summary">其他标题与开场</summary><h3>备选标题</h3><div id="script-titles"></div><h3>备选开场</h3><div id="script-hooks"></div></details>
               <div id="script-notes-wrap" hidden><h3>发布前核对</h3><div id="script-notes" class="script-notes"></div></div>
             </div>
           </div>
@@ -266,7 +272,7 @@
               </div>
               <label for="article-title">标题</label><input id="article-title" maxlength="120"><label for="article-body">文章正文</label><textarea id="article-body" maxlength="8000" rows="13"></textarea>
               <div class="script-output-meta"><span id="article-count">0 字</span><span id="article-save-state" aria-live="polite"></span></div>
-              <div class="script-actions"><button id="article-copy" class="button dark" type="button">复制全文</button><button id="article-save" class="button" type="button">保存修改</button><button id="article-download" class="button" type="button">下载 TXT</button><button id="article-again" class="button" type="button">再写一篇</button></div>
+              <div class="script-actions"><button id="article-to-spoken" class="button dark" type="button">转为口播稿</button><button id="article-copy" class="button" type="button">复制全文</button><button id="article-save" class="button" type="button">保存修改</button><button id="article-download" class="button" type="button">下载 TXT</button><button id="article-again" class="button" type="button">再写一篇</button></div>
               <p id="article-result-model" class="script-hint"></p>
               <details class="script-variants"><summary>其他标题与导语</summary><h3>备选标题</h3><div id="article-titles"></div><h3>备选导语</h3><div id="article-hooks"></div></details>
               <div id="article-notes-wrap" hidden><h3>发布前核对</h3><div id="article-notes" class="script-notes"></div></div>
@@ -490,7 +496,7 @@
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=speaker-20261217-1" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
-<script src="/static/script-writing.js?v=news-analysis-1" defer></script>
+<script src="/static/script-writing.js?v=article-voice-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>
