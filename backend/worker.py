@@ -13,6 +13,7 @@ os.environ.update(environment())
 # All checkpoints are downloaded from the official, recorded repositories.
 os.environ['TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD'] = '1'
 os.environ['OMP_NUM_THREADS'] = '8'
+os.environ['NO_ALBUMENTATIONS_UPDATE'] = '1'
 os.environ['language'] = 'zh_CN'
 
 def progress(stage, value, message, **extra):
@@ -113,6 +114,9 @@ def lipsync(job, directory, inputs):
     from diffusers import AutoencoderKL, DDIMScheduler
     from latentsync.models.unet import UNet3DConditionModel
     from latentsync.pipelines.lipsync_pipeline import LipsyncPipeline
+    from latentsync.utils import image_processor
+    from face_tracking import track_latentsync
+    tracked_detector = track_latentsync(image_processor)
     from latentsync.whisper.audio2feature import Audio2Feature
     from accelerate.utils import set_seed
     from DeepCache import DeepCacheSDHelper
@@ -165,6 +169,7 @@ def lipsync(job, directory, inputs):
             if calls % 5 == 0 or calls == expected:
                 fraction = (start + min(1, calls / expected) * length) / total
                 progress('lipsync', 40 + 55 * fraction, f'正在对口型 · 第 {index + 1} / {count} 段')
+        tracked_detector.start_index = round(start * 25)
         pipeline(video_path=str(source), audio_path=str(audio), video_out_path=str(output),
                  num_frames=16, num_inference_steps=steps, guidance_scale=1.5,
                  weight_dtype=dtype, width=256, height=256,
@@ -190,7 +195,8 @@ def video_speed(job, directory, inputs):
     from video_speed import adjust_video_speed
     factor = job.get('video_speed', 1.0)
     progress('speed', 99, f'调整整段视频速度 · {factor:g} 倍')
-    adjust_video_speed(directory, factor, include_unrestored=job.get('restoration_model', 'none') != 'none')
+    keep_raw = job.get('restoration_model', 'none') != 'none' and not job.get('restoration_fallback')
+    adjust_video_speed(directory, factor, include_unrestored=keep_raw)
     progress('speed', 99.5, '视频画面与声音已同步调速')
 
 if __name__ == '__main__':

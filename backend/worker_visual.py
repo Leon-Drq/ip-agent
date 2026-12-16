@@ -8,6 +8,7 @@ import sys
 import traceback
 from pathlib import Path
 from model_registry import MUSE, RESTORER
+from face_tracking import SpeakerTrack
 from worker import ROOT, BIN, ffmpeg, duration, progress, setup_torch
 
 def face_detector():
@@ -20,12 +21,6 @@ def face_detector():
         providers=['CUDAExecutionProvider', 'CPUExecutionProvider'])
     detector.prepare(ctx_id=0, det_size=(512, 512))
     return detector
-
-def choose_face(detector, frame):
-    faces = [f for f in detector.get(frame) if f.det_score >= .5]
-    if len(faces) != 1:
-        raise RuntimeError('画面中需要有一张清晰人脸，请使用单人、正面、无遮挡的人物视频。')
-    return faces[0]
 
 def encoder(path, width, height, fps=25):
     return subprocess.Popen([str(FFMPEG), '-y', '-v', 'error', '-nostdin',
@@ -87,6 +82,7 @@ def muse(job, directory, inputs):
         cap = cv2.VideoCapture(str(base))
         width, height = int(cap.get(3)), int(cap.get(4))
         enc = encoder(work / 'silent.mp4', width, height)
+        track = SpeakerTrack()
         previous_box = None
         try:
             for start in range(0, frames_total, 4):
@@ -95,7 +91,7 @@ def muse(job, directory, inputs):
                     ok, frame = cap.read()
                     if not ok:
                         raise RuntimeError('人物视频帧数不足，请重新导入视频。')
-                    face = choose_face(detector, frame)
+                    face = track.require(detector.get(frame), frame.shape, i)
                     x1, y1, x2, y2 = face.bbox
                     nose = face.kps[2]
                     box = np.array([x1, max(0, 2*nose[1]-y2), x2, min(height, y2 + (x2-x1)*.06)])
@@ -152,9 +148,10 @@ def restore(job, directory, inputs):
     progress('restore',95,'加载本地人脸修复模型')
     session = ort.InferenceSession(str(RESTORER), providers=['CUDAExecutionProvider','CPUExecutionProvider'])
     detector = face_detector()
-    raw = directory/'unrestored.mp4'
-    if not raw.exists():
-        (directory/'result.mp4').replace(raw)
+    # The server promotes the candidate only after checking video and audio.
+    raw = directory/'result.mp4'
+    track = SpeakerTrack()
+    skipped = overlays = 0
     cap = cv2.VideoCapture(str(raw))
     width,height,count,fps = int(cap.get(3)),int(cap.get(4)),int(cap.get(7)),cap.get(5)
     enc = encoder(directory/'restored-silent.mp4',width,height,fps)
@@ -169,20 +166,25 @@ def restore(job, directory, inputs):
         while True:
             ok, frame = cap.read()
             if not ok: break
-            face = choose_face(detector,frame)
-            matrix,_ = cv2.estimateAffinePartial2D(face.kps.astype(np.float32),template,method=cv2.LMEDS)
-            if matrix is None:
-                raise RuntimeError('人脸对齐失败，请换一段正面视频。')
-            crop = cv2.warpAffine(frame,matrix,(512,512),borderMode=cv2.BORDER_REFLECT)
-            tensor = (cv2.cvtColor(crop,cv2.COLOR_BGR2RGB).astype(np.float32)/127.5-1).transpose(2,0,1)[None]
-            restored = session.run(None,{session.get_inputs()[0].name:tensor})[0]
-            if not np.isfinite(restored).all():
-                raise RuntimeError('人脸修复输出异常，请关闭修复后重试。')
-            patch = np.clip((restored[0].transpose(1,2,0)+1)*127.5,0,255).astype(np.uint8)[:,:,::-1]
-            inverse = cv2.invertAffineTransform(matrix)
-            patch = cv2.warpAffine(patch,inverse,(width,height)).astype(np.float32)
-            alpha = cv2.warpAffine(mask,inverse,(width,height))[:,:,None]
-            result = np.clip(patch*alpha+frame.astype(np.float32)*(1-alpha),0,255).astype(np.uint8)
+            face = track.select(detector.get(frame), frame.shape)
+            overlays += int(face is not None and track.ignored > 0)
+            matrix = None
+            if face is not None:
+                matrix, _ = cv2.estimateAffinePartial2D(face.kps.astype(np.float32), template, method=cv2.LMEDS)
+            if matrix is None or not np.isfinite(matrix).all():
+                skipped += 1
+                result = frame
+            else:
+                crop = cv2.warpAffine(frame,matrix,(512,512),borderMode=cv2.BORDER_REFLECT)
+                tensor = (cv2.cvtColor(crop,cv2.COLOR_BGR2RGB).astype(np.float32)/127.5-1).transpose(2,0,1)[None]
+                restored = session.run(None,{session.get_inputs()[0].name:tensor})[0]
+                if not np.isfinite(restored).all():
+                    raise RuntimeError('人脸修复输出异常，请关闭修复后重试。')
+                patch = np.clip((restored[0].transpose(1,2,0)+1)*127.5,0,255).astype(np.uint8)[:,:,::-1]
+                inverse = cv2.invertAffineTransform(matrix)
+                patch = cv2.warpAffine(patch,inverse,(width,height)).astype(np.float32)
+                alpha = cv2.warpAffine(mask,inverse,(width,height))[:,:,None]
+                result = np.clip(patch*alpha+frame.astype(np.float32)*(1-alpha),0,255).astype(np.uint8)
             enc.stdin.write(result.tobytes()); index+=1
             if index%10==0 or index==count:
                 progress('restore',95+3*index/max(count,1),f'人脸修复 · {index} / {count} 帧')
@@ -190,9 +192,12 @@ def restore(job, directory, inputs):
         cap.release(); finish_encoder(enc)
     if index != count or index == 0:
         raise RuntimeError('人脸修复视频帧数不完整，请重试。')
+    if skipped == index:
+        raise RuntimeError('未定位到可修复的主讲人。')
     ffmpeg('-i',directory/'restored-silent.mp4','-i',raw,'-map','0:v:0','-map','1:a:0',
-           '-c:v','copy','-c:a','copy','-movflags','+faststart',directory/'result.mp4')
-    progress('export',99,'修复完成，检查成片')
+           '-c:v','copy','-c:a','copy','-movflags','+faststart',directory/'restored-candidate.mp4')
+    progress('export', 99, '修复完成，检查成片',
+             face_stats=dict(frames=index, skipped=skipped, overlays=overlays))
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')

@@ -24,6 +24,7 @@ from settings import ROOT, DATA, UPLOADS, JOBS, PYTHON, BIN, environment
 from model_registry import catalog, model_error, worker_command
 from speech_options import EMOTION_DEFAULTS, emotion_error
 from compute_lock import gpu_lock
+from face_pipeline import check_upload, restore_optional, media_signature
 from cloud_speech import cloud, MODELS as CLOUD_MODELS
 
 app = FastAPI(title='IP智能体')
@@ -68,6 +69,16 @@ def load_saved_jobs():
             elif job['status'] in ('queued', 'running'):
                 job.update(status='failed', error='上次运行已中断，可以重新生成。')
                 persist(job)
+            # Older versions moved the complete result before starting restoration.
+            job.pop('unrestored_ready', None)
+            if (job['status'] == 'failed' and job.get('audio_ready')
+                    and job.get('restoration_model', 'none') != 'none'
+                    and saved.parent.name == job['id'] and (saved.parent / 'unrestored.mp4').is_file()):
+                try:
+                    media_signature(probe(saved.parent / 'unrestored.mp4'))
+                    job['unrestored_ready'] = True
+                except (ValueError, TypeError, OSError, KeyError, subprocess.SubprocessError):
+                    pass
             records[job['id']] = job
         except (ValueError, KeyError, OSError):
             continue
@@ -83,7 +94,6 @@ def read_video_batch(batch_id):
         return None
 
 
-load_saved_jobs()
 
 @app.middleware('http')
 async def local_only(request: Request, call_next):
@@ -101,6 +111,9 @@ def probe(path):
     if result.returncode:
         raise ValueError('无法读取这个文件，请使用常见的 MP4 视频或 WAV / MP3 音频。')
     return json.loads(result.stdout)
+
+load_saved_jobs()
+
 
 def upload_info(uid):
     if not re.fullmatch(r'[0-9a-f]{32}', uid):
@@ -183,6 +196,13 @@ async def upload(kind: Literal['video', 'audio'] = Form(...), file: UploadFile =
         raise HTTPException(400, str(exc))
     finally:
         await file.close()
+
+@app.get('/api/uploads/{uid}/face-check')
+def upload_face_check(uid: str):
+    if upload_info(uid)['kind'] != 'video':
+        raise HTTPException(400, '请选择人物视频。')
+    return check_upload(upload_path(uid), ROOT, PYTHON)
+
 
 @app.get('/api/uploads/{uid}/content')
 def uploaded_content(uid: str):
@@ -757,7 +777,8 @@ def cancel_job(jid: str):
 def output_file(jid: str, filename: str, download: bool = False):
     job = get_job(jid)
     available = {'voice.wav': job['audio_ready'], 'result.mp4': job['video_ready'],
-                 'unrestored.mp4': job['video_ready'] and job.get('restoration_model', 'none') != 'none'
+                 'unrestored.mp4': (job['video_ready'] or job.get('unrestored_ready'))
+                 and not job.get('restoration_fallback') and job.get('restoration_model', 'none') != 'none'
                  and (JOBS / jid / 'unrestored.mp4').exists()}
     if filename not in available or not available[filename]:
         raise HTTPException(404, '文件尚未生成')
@@ -789,7 +810,7 @@ def call_worker(jid, stage):
                         payload = json.loads(line.partition('@@PROGRESS ')[2])
                         if stage == 'lipsync' and get_job(jid).get('restoration_model', 'none') != 'none':
                             payload['progress'] = min(94, payload.get('progress', 40))
-                        update(jid, **{k: v for k, v in payload.items() if k in ('stage', 'progress', 'message', 'reference_text', 'reference_language')})
+                        update(jid, **{k: v for k, v in payload.items() if k in ('stage', 'progress', 'message', 'reference_text', 'reference_language', 'face_stats')})
                     except (ValueError, OSError):
                         pass
             code = proc.wait()
@@ -839,7 +860,9 @@ def job_loop():
                 if get_job(jid)['mode'] == 'video':
                     call_worker(jid, 'lipsync')
                     if get_job(jid).get('restoration_model', 'none') != 'none':
-                        call_worker(jid, 'restore')
+                        fallback = restore_optional(directory, lambda: call_worker(jid, 'restore'),
+                                                    probe, lambda: jid in cancelled)
+                        update(jid, restoration_fallback=fallback)
                     call_worker(jid, 'speed')
                     output = probe(directory / 'result.mp4')
                     if not any(x.get('codec_type') == 'video' for x in output['streams']):

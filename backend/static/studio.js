@@ -232,7 +232,7 @@ function projectCard(job,selectable=false){
   const deleted=!!job.deleted_at,selected=selectable&&state.projectSelection.has(job.id);
   const checkbox=selectable&&state.projectBulk?`<label class="project-select"><input type="checkbox" data-select-job="${job.id}" aria-label="选择作品：${esc(job.title)}" ${selected?'checked':''} ${busy(job)||state.projectMutating?'disabled':''}>选择</label>`:'';
   const links=deleted?`<button class="link-button" data-action="restore-job" data-id="${job.id}" ${state.projectMutating?'disabled':''} aria-label="恢复作品：${esc(job.title)}">恢复作品</button>`:`${job.video_ready?`<a href="${fileUrl(job,'result.mp4',true)}">下载视频</a>`:''}${job.audio_ready?`<a href="${fileUrl(job,'voice.wav',true)}">下载配音</a>`:''}<button class="link-button" data-action="open-job" data-id="${job.id}">${busy(job)?'查看进度':'打开作品'}</button><button class="link-button project-delete" data-action="delete-job" data-id="${job.id}" aria-label="删除作品：${esc(job.title)}" title="${busy(job)?'请先停止生成':'移入回收站'}" ${busy(job)||state.projectMutating?'disabled':''}>删除</button>`;
-  return `<article class="project-card${selected?' is-selected':''}">${checkbox}<button class="project-cover" data-action="open-job" data-id="${job.id}" aria-label="${deleted?'已删除作品':'打开作品'}：${esc(job.title)}" ${deleted?'disabled':''}>${poster}<span class="cover-icon">${icon(job.mode==='audio'?'mic':busy(job)?'video':'play')}</span><span class="tag">${deleted?'已删除':esc(statusText[job.status]||job.status)}</span></button><div class="project-card-body"><button class="project-name" data-action="open-job" data-id="${job.id}" title="${esc(job.text)}" ${deleted?'disabled':''}>${esc(job.title)}</button><p class="project-meta">${job.mode==='audio'?'配音':'视频'} · ${esc(stamp(job.created_at))}<br>${details}</p><div class="project-links">${links}</div></div></article>`;
+  return `<article class="project-card${selected?' is-selected':''}">${checkbox}<button class="project-cover" data-action="open-job" data-id="${job.id}" aria-label="${deleted?'已删除作品':'打开作品'}：${esc(job.title)}" ${deleted?'disabled':''}>${poster}<span class="cover-icon">${icon(job.mode==='audio'?'mic':busy(job)?'video':'play')}</span><span class="tag">${deleted?'已删除':esc(job.status==='completed'&&job.restoration_fallback?'已完成 · 未修复':job.unrestored_ready?'修复前可下载':statusText[job.status]||job.status)}</span></button><div class="project-card-body"><button class="project-name" data-action="open-job" data-id="${job.id}" title="${esc(job.text)}" ${deleted?'disabled':''}>${esc(job.title)}</button><p class="project-meta">${job.mode==='audio'?'配音':'视频'} · ${esc(stamp(job.created_at))}<br>${details}</p><div class="project-links">${links}</div></div></article>`;
 }
 function visibleProjects(){
   const search=$('project-search').value.trim().toLowerCase();
@@ -304,16 +304,25 @@ function updateVideoSpeed(){
 }
 $('video-speed').oninput=updateVideoSpeed;
 $('reset-video-speed').onclick=()=>{$('video-speed').value=1;updateVideoSpeed();};
+function restorationNote(job){
+  if(!job.video_ready)return '';
+  const stats=job.face_stats;
+  let message='';
+  if(job.restoration_fallback)message='人脸修复未完成。已保留对口型成片，可直接下载。';
+  else if(stats?.skipped)message='有 '+Number(stats.skipped)+' 帧无法确定主讲人，这些画面保留了修复前的效果。';
+  else if(stats?.overlays)message='已忽略小头像，完成主讲人人脸修复。';
+  return message?'<p class="preview-caption" role="status">'+esc(message)+'</p>':'';
+}
 function renderEditor(){
   renderSelectors();editorEmotion.lock(state.submitting);$('generate-video').disabled=state.submitting||editorEmotion.uploading;$('generate-audio').disabled=state.submitting||editorEmotion.uploading;
   const job=state.jobs.find(j=>j.id===state.selectedJob),source=videoId();
-  const key=job?[job.id,job.status,job.audio_ready,job.video_ready].join(':'):'preview:'+source;
+  const key=job?[job.id,job.status,job.audio_ready,job.video_ready,job.unrestored_ready,job.restoration_fallback].join(':'):'preview:'+source;
   if(key!==resultsKey){
     resultsKey=key;$('preview-title').textContent=job?(job.video_ready?'你的新视频':job.status==='completed'?'配音已生成':'生成进度'):'形象预览';
     if(!job){$('result').innerHTML=source?`<video class="preview-video" src="${mediaUrl(source)}" poster="${thumb(source)}" controls muted preload="none"></video><p class="preview-caption">这是原始形象预览。生成后，会根据新配音同步口型。${remoteStudio?'<br>网页显示流畅预览，生成仍使用原始素材。':''}</p>`:`<div class="preview-empty">${icon('person')}<p>选择一个数字人形象</p><a href="#avatars">去创建我的数字人 →</a></div>`;}
     else if(busy(job)){$('result').innerHTML=`<div class="progress-box"><div class="progress-top"><span id="progress-message"></span><span id="progress-percent"></span></div><div class="progress-track" role="progressbar" aria-label="生成进度" aria-valuemin="0" aria-valuemax="100" id="progress-bar"><div class="progress-fill" id="progress-fill"></div></div><div class="progress-stages"><span>准备声音</span><span>生成配音</span>${job.mode==='video'?'<span>同步口型</span><span>导出视频</span>':''}</div><button class="button" data-action="cancel-job" data-id="${job.id}">停止生成</button></div>`;}
-    else if(job.status==='completed'){$('result').innerHTML=(job.video_ready?`<video class="preview-video" id="result-video" src="${fileUrl(job,'result.mp4')}" controls preload="none"></video>`:`<audio class="output-audio" controls preload="none" src="${fileUrl(job,'voice.wav')}"></audio>`)+`<div class="result-actions">${job.video_ready?`<a class="button dark" href="${fileUrl(job,'result.mp4',true)}">${icon('download')}下载视频</a>`:`<button class="button dark" data-action="render-job" data-id="${job.id}">${icon('video')}用这份配音生成视频</button>`}<a class="button" href="${fileUrl(job,'voice.wav',true)}">${icon('download')}${job.video_ready&&Math.abs((job.video_speed??1)-1)>.001?'下载原速配音':'下载配音'}</a></div><p class="preview-caption">${esc(modelName('tts',job.tts_model||'gpt_sovits'))}${esc(expressionName(job))}${esc(speedLabel(job))}${job.video_ready?' · '+esc(modelName('lipsync',job.lipsync_model||'latentsync_15')):''}${job.restoration_model&&job.restoration_model!=='none'&&job.video_ready?' · '+esc(modelName('restoration',job.restoration_model))+' '+Math.round((job.restoration_strength??.35)*100)+'%':''}${remoteStudio?'<br>在线播放为流畅预览，下载保留原始质量。':''}<br>已保存到我的作品 · ${esc(stamp(job.created_at))}${job.video_ready&&job.restoration_model&&job.restoration_model!=='none'?` · <a href="${fileUrl(job,'unrestored.mp4',true)}">下载修复前视频</a>`:''}</p>`;}
-    else{$('result').innerHTML=`<div class="error-panel"><h3>${job.status==='cancelled'?'生成已停止':'这次生成没有完成'}</h3><p>${esc(job.error||'素材和文案已保留，可以重新生成。')}</p><div class="result-actions"><button class="button" data-action="retry-job" data-id="${job.id}">重新生成</button>${job.audio_ready?`<a class="button" href="${fileUrl(job,'voice.wav',true)}">下载已完成配音</a>`:''}</div></div>`;}
+    else if(job.status==='completed'){$('result').innerHTML=restorationNote(job)+(job.video_ready?`<video class="preview-video" id="result-video" src="${fileUrl(job,'result.mp4')}" controls preload="none"></video>`:`<audio class="output-audio" controls preload="none" src="${fileUrl(job,'voice.wav')}"></audio>`)+`<div class="result-actions">${job.video_ready?`<a class="button dark" href="${fileUrl(job,'result.mp4',true)}">${icon('download')}下载视频</a>`:`<button class="button dark" data-action="render-job" data-id="${job.id}">${icon('video')}用这份配音生成视频</button>`}<a class="button" href="${fileUrl(job,'voice.wav',true)}">${icon('download')}${job.video_ready&&Math.abs((job.video_speed??1)-1)>.001?'下载原速配音':'下载配音'}</a></div><p class="preview-caption">${esc(modelName('tts',job.tts_model||'gpt_sovits'))}${esc(expressionName(job))}${esc(speedLabel(job))}${job.video_ready?' · '+esc(modelName('lipsync',job.lipsync_model||'latentsync_15')):''}${job.restoration_model&&job.restoration_model!=='none'&&job.video_ready&&!job.restoration_fallback?' · '+esc(modelName('restoration',job.restoration_model))+' '+Math.round((job.restoration_strength??.35)*100)+'%':''}${remoteStudio?'<br>在线播放为流畅预览，下载保留原始质量。':''}<br>已保存到我的作品 · ${esc(stamp(job.created_at))}${job.video_ready&&!job.restoration_fallback&&job.restoration_model&&job.restoration_model!=='none'?` · <a href="${fileUrl(job,'unrestored.mp4',true)}">下载修复前视频</a>`:''}</p>`;}
+    else{$('result').innerHTML=`<div class="error-panel"><h3>${job.status==='cancelled'?'生成已停止':'这次生成没有完成'}</h3><p>${job.unrestored_ready?'已保留对口型视频，可直接下载修复前版本。':esc(job.error||'素材和文案已保留，可以重新生成。')}</p><div class="result-actions">${job.unrestored_ready?`<a class="button dark" href="${fileUrl(job,'unrestored.mp4',true)}">下载修复前视频</a>`:''}<button class="button" data-action="retry-job" data-id="${job.id}">重新生成</button>${job.audio_ready?`<a class="button" href="${fileUrl(job,'voice.wav',true)}">下载已完成配音</a>`:''}</div></div>`;}
   }
   updateVideoSpeed();
   if(busy(job)&&$('progress-message')){$('progress-message').textContent=job.message;$('progress-percent').textContent=Math.round(job.progress)+'%';$('progress-fill').style.width=job.progress+'%';$('progress-bar').setAttribute('aria-valuenow',job.progress);}
@@ -371,8 +380,29 @@ async function openAsset(kind,id=null){
   $('asset-error').hidden=true;resetModalMedia();syncModal();$('asset-dialog').showModal();$('asset-name').focus();
   if(modal.assetId){modal.uploading=true;syncModal();try{const meta=await api('/api/uploads/'+modal.assetId);if(state.modal===modal)showModalMedia(meta);}catch(error){if(state.modal===modal){modal.assetId='';assetError(error.message);}}finally{if(state.modal===modal){modal.uploading=false;syncModal();}}}
 }
-function resetModalMedia(){for(const id of ['asset-video','asset-audio']){$(id).hidden=true;$(id).removeAttribute('src');$(id).load();}$('upload-title').textContent=state.modal?.kind==='avatar'?'选择人物视频':'选择参考录音';$('upload-hint').textContent='点击选择，或拖入文件 · 最大 1 GB';}
-function showModalMedia(meta){resetModalMedia();const player=$(state.modal.kind==='avatar'?'asset-video':'asset-audio');player.src=mediaUrl(meta.id);player.hidden=false;$('upload-title').textContent=meta.name;$('upload-hint').textContent=`${meta.duration.toFixed(1)} 秒 · 点击更换${state.modal.kind==='voice'&&meta.duration>10?(engines.tts?.find(m=>m.id===$('asset-tts-model').value)?.cloud?' · 使用整段录音':' · 使用前 10 秒'):''}`;}
+function faceCheckMessage(check){
+  if(check.status==='busy')return '人脸预检正在忙，可以先保存，稍后重新打开形象查看。';
+  if(!['ok','review'].includes(check.status))return '暂时无法预检，可以先保存。请确认主讲人正面出镜、嘴部清晰。';
+  const summary='人脸预检 · 抽查 '+check.samples+' 帧，'+check.clear+' 帧找到主讲人。';
+  if(check.multiple)return summary+' 多张人脸大小接近，建议裁剪到一人出镜。';
+  if(check.small)return summary+' 部分画面人脸偏小或靠边，建议换用近景。';
+  if(check.missing)return summary+' 请检查遮挡、侧脸或空镜。';
+  return summary+(check.overlays?' 已忽略画面中的小头像。':'');
+}
+async function checkAvatarFace(modal,id){
+  const hint=$('asset-face-check');
+  hint.hidden=false;
+  hint.className='model-hint';
+  hint.textContent='正在抽查主讲人画面，可先保存…';
+  let check;
+  try{check=await api('/api/uploads/'+id+'/face-check');}
+  catch{check={status:'unavailable'};}
+  if(state.modal!==modal||modal.assetId!==id)return;
+  hint.className=check.status==='review'?'error-text':'model-hint';
+  hint.textContent=faceCheckMessage(check);
+}
+function resetModalMedia(){$('asset-face-check').hidden=true;for(const id of ['asset-video','asset-audio']){$(id).hidden=true;$(id).removeAttribute('src');$(id).load();}$('upload-title').textContent=state.modal?.kind==='avatar'?'选择人物视频':'选择参考录音';$('upload-hint').textContent='点击选择，或拖入文件 · 最大 1 GB';}
+function showModalMedia(meta){resetModalMedia();if(state.modal.kind==='avatar')checkAvatarFace(state.modal,meta.id);const player=$(state.modal.kind==='avatar'?'asset-video':'asset-audio');player.src=mediaUrl(meta.id);player.hidden=false;$('upload-title').textContent=meta.name;$('upload-hint').textContent=`${meta.duration.toFixed(1)} 秒 · 点击更换${state.modal.kind==='voice'&&meta.duration>10?(engines.tts?.find(m=>m.id===$('asset-tts-model').value)?.cloud?' · 使用整段录音':' · 使用前 10 秒'):''}`;}
 function assetError(message){$('asset-error').textContent=message;$('asset-error').hidden=false;}
 function syncModal(){const locked=state.modal?.uploading||state.modal?.saving||assetEmotion.uploading;assetEmotion.lock(locked);for(const id of ['choose-file','save-asset','save-test-voice','copy-asset','cancel-asset','close-asset'])$(id).disabled=!!locked;}
 $('copy-asset').onclick=()=>{if(!state.modal||state.modal.uploading||state.modal.saving)return;state.modal.profile=null;$('asset-name').value=$('asset-name').value.slice(0,36)+' 副本';$('asset-title').textContent=state.modal.kind==='avatar'?'另存数字人':'另存声音';$('copy-asset').hidden=true;$('asset-name').focus();};
