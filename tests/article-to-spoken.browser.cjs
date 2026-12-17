@@ -38,6 +38,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
         if(endpoint==='/api/model-settings')json={revision:1,selected:{}};
         if(endpoint==='/api/remixes/config')json={models:[]};
         if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,
+          roundup_heading:'^(玩法)\\s*(\\d+)：(.+)$',
           models:[{id:model,name:'写作模型'}],default_model:model};
         if(endpoint==='/api/scripts'&&req.method()==='GET')json=url.searchParams.has('kind')?[article]:spoken?[spoken]:[];
         if(endpoint==='/api/scripts/original'){
@@ -78,6 +79,13 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await ui('script-duration').selectOption('180');
       await ui('script-topic').fill('给经常出差的人讲，保留实用限制。');
       const ref=ui('script-reference');
+      const numbered=Array.from({length:10},(_,n)=>'玩法 '+(n+1)+'：示例').join('\n');
+      await ref.fill(numbered);
+      assert.match(await ui('script-adapt').textContent(),/A · 直接盘点[\s\S]*B · 场景切入[\s\S]*C · 认知反差/);
+      assert.match(await ui('script-roundup').textContent(),/已识别 10 项/);
+      await ref.fill(numbered.replace('玩法 6：','玩法 9：'));
+      assert.equal(await ui('script-roundup').isVisible(),false);
+      assert.match(await ui('script-adapt').textContent(),/观点追问/);
       await ref.fill('https://mp.weixin.qq.com/s/example');
       assert.equal(await ref.evaluate(el=>el.checkValidity()),false);
       await ref.fill('文'.repeat(30001));

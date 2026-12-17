@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 
-from script_service import DEFAULT_MODEL, OpenRouterWriter, ScriptService
+from script_service import DEFAULT_MODEL, OpenRouterWriter, ScriptService, roundup_headings
 
 
 KEY = 'sk-or-' + 'test-fixture-not-a-real-credential'
@@ -67,6 +67,51 @@ class ScriptTests(unittest.TestCase):
         row = self.create().json()
         self.service.process(row['id'])
         return self.client.get('/api/scripts/' + row['id']).json()
+
+    def test_numbered_article(self):
+        source = '10 个实用玩法\n' + '\n'.join(f'玩法 {i}：测试案例 {i}\n示例详情' for i in range(1, 11))
+        drafts = [{'title': name, 'titles': ['甲', '乙', '丙'],
+                   'hooks': ['尤其是第六个，听一遍就能找到位置？', '先听一段声音。', '手上没键盘怎么办？'],
+                   'items': [{'index': i, 'text': f'玩法 {i}：{name}举例{i}。'} for i in range(10, 0, -1)],
+                   'ending': '你最想试哪一个？', 'notes': []} for name in ['盘点', '场景', '反差']]
+        self.content = json.dumps({'subject': '测试 AI', 'familiar_use': '用它抄笔记', 'drafts': drafts})
+        row = self.create(topic='', mode='article_to_spoken', reference=source, duration=180,
+                          variant_count=3, structure='tech').json()
+        self.service.process(row['id'])
+        result = self.service.get(row['id'])
+        self.assertEqual(result['status'], 'completed', result.get('error'))
+        self.assertEqual(result['roundup_count'], 10)
+        a, b, c = result['drafts']
+        self.assertTrue(a['script'].startswith('盘点 测试 AI 的 10 个神级玩法！尤其是第六个'))
+        self.assertTrue(c['script'].startswith('你还在用它抄笔记？看看别人已经拿 测试 AI 干什么了。这 10 个玩法'))
+        for draft in (a, b, c):
+            lines = draft['script'].split('\n\n')
+            self.assertEqual(len(lines), 12)
+            self.assertEqual(lines[0], draft['hooks'][0])
+            self.assertEqual(lines[1], '第一，'+draft['title']+'举例1。')
+            self.assertEqual(lines[10], '第十，'+draft['title']+'举例10。')
+        request = json.loads(self.calls[0].content)
+        self.assertEqual(request['response_format']['json_schema']['name'], 'article_roundup')
+        self.assertEqual(len(json.loads(request['messages'][-1]['content'])['盘点条目']), 10)
+        self.assertNotIn('长清单选', request['messages'][0]['content'])
+        self.assertEqual(len(self.calls), 1)
+
+        # A duplicate number with the right item count must still fail.
+        drafts[2]['items'][0]['index'] = 1
+        self.content = json.dumps({'subject': '测试 AI', 'familiar_use': '用它抄笔记', 'drafts': drafts})
+        other = self.create(request_id='b'*32, mode='article_to_spoken', reference=source, duration=180,
+                            variant_count=3, structure='tech').json()
+        self.service.process(other['id'])
+        self.assertEqual(self.service.get(other['id'])['status'], 'failed')
+        self.assertEqual(self.service.get(row['id']), result)
+
+    def test_numbered_headings_require_a_sequence(self):
+        self.assertEqual(roundup_headings('这 10 个玩法真有用\n只有一段话'), [])
+        self.assertEqual(roundup_headings('玩法一：照相\n玩法三：绘图'), [])
+        self.assertEqual(roundup_headings('玩法 1：绘图\n玩法 1：照相'), [])
+        self.assertEqual(len(roundup_headings('一、拍照\n二、剪视频\n三、加字幕')), 3)
+        self.assertEqual(len(roundup_headings('1. 拍照\n2. 剪视频')), 2)
+        self.assertEqual(roundup_headings('1.2 倍\n2.4 倍'), [])
 
     def test_article_to_spoken_three_routes(self):
         source = '原文标题\n' + '只向测试用户开放。' * 1600

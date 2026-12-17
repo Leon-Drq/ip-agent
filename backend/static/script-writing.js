@@ -211,6 +211,32 @@ function initializeWritingPage(route) {
   const emptyHint=ui('empty').querySelector('p').textContent;
   const adapting=()=>!article&&ui('mode').value==='article_to_spoken';
   const routes=['反差开场','场景切入','观点追问'];
+  const roundupRoutes=['直接盘点','场景切入','认知反差'];
+  const normalHints=['先说意外结果，再讲清原因','带入具体任务，讲清怎么用','追问适用条件，给出判断'];
+  function roundupCount(text){
+    if(!caps?.roundup_heading)return 0;
+    const heading=new RegExp(caps.roundup_heading,'u');
+    const matches=text.split(/\r\n?|\n/).map(line=>heading.exec(line)).filter(Boolean);
+    const named=matches.filter(m=>m[1]&&m[1]!=='第');
+    const list=named.length?named:matches;
+    if(list.length<2||list.length>99)return 0;
+    const digits='零一二三四五六七八九';
+    function chinese(n){
+      const tens=Math.floor(n/10);
+      return n<10?digits[n]:(tens>1?digits[tens]:'')+'十'+(n%10?digits[n%10]:'');
+    }
+    return list.every((m,i)=>Number(m[2])===i+1||m[2]===chinese(i+1))?list.length:0;
+  }
+  function showRoutes(count){
+    const hints=count?['报出 '+count+' 项，预告最有看点的一项','从具体场景讲到实际用途','从日常用法讲到意想不到的用法']:normalHints;
+    Array.from(ui('adapt').children).forEach((item,i)=>{
+      item.querySelector('strong').textContent=letters[i]+' · '+(count?roundupRoutes:routes)[i];
+      item.querySelector('span').textContent=hints[i];
+    });
+    const short=count*20>Number(ui('duration').value)*4;
+    ui('roundup').hidden=!count;
+    ui('roundup').textContent=count?'已识别 '+count+' 项，三稿都按原文顺序讲全。'+(short?'当前时长较紧，建议延长时长或精简原文。':''):'';
+  }
   let previousArticleForm=null,transferring=false;
   if(!article)ui('reference').addEventListener('invalid',()=>{ui('extra').open=true;});
   if(!article)ui('mode').addEventListener('input',()=>{
@@ -248,6 +274,7 @@ function initializeWritingPage(route) {
       source.setCustomValidity(issue);
       source.rows=convert?7:3;
       ui('adapt').hidden=!convert;
+      showRoutes(convert&&!issue?roundupCount(text):0);
       ui('extra').classList.toggle('adapting',convert);
       ui('extra-label').textContent=convert?'公众号原文与补充信息':'参考文案与补充信息';
       ui('reference-meta').hidden=!convert&&length<=limit;
@@ -376,7 +403,7 @@ function initializeWritingPage(route) {
       const header=document.createElement('div');
       header.className='script-card-heading';
       const label=document.createElement('span');
-      label.textContent=task.request.mode==='article_to_spoken'?letters[index]+' · '+routes[index]:task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
+      label.textContent=task.request.mode==='article_to_spoken'?letters[index]+' · '+(task.roundup_count?roundupRoutes:routes)[index]:task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
       header.append(label,button);
       card.append(header);
       if(draft.topic){
@@ -534,6 +561,7 @@ function initializeWritingPage(route) {
       const response=await api('/api/scripts/capabilities',{cache:'no-store'});
       if((response.version||1)<4||(article&&!response.articles)){serviceProblem(true);return;}
       caps=response;
+      if(adapting())showRoutes(roundupCount(ui('reference').value.trim()));
       const previous=ui('model').value;
       ui('backend-notice').hidden=true;
       ui('service-notice').hidden=true;
