@@ -29,15 +29,15 @@ const model='google/gemini-3.1-pro-preview';
         if(api==='/api/remixes/config')json={models:[]};
         if(api==='/api/scripts/capabilities'){
           if(process.env.STUDIO_URL)return route.continue();
-          json={version:4,word_check:true,configured:true,article_to_spoken:true,articles:true,
+          json={version:4,word_check:true,word_repair:true,configured:true,article_to_spoken:true,articles:true,
             article_flow:true,article_perspective:true,models:[{id:model,name:'写作模型'}],default_model:model};
         }
         if(req.method()==='POST')posts.push(api);
         if(api==='/api/scripts'&&req.method()==='POST'){
           const input=req.postDataJSON();
-          const drafts=['<测试>词','全网第一','联系QQ'].map((title,i)=>({title,script:'示例口播第 '+i+' 段。',titles:[],hooks:[],notes:[]}));
+          const drafts=['演示笔记','上课之前','听听反馈'].map((title,i)=>({title,script:'示例口播第 '+i+' 段。',titles:[],hooks:[],notes:[]}));
           result={id:'sample',created_at:'2026-01-01',updated_at:'2026-01-01',revision:1,request:input,
-            status:'completed',drafts,selected_index:0,...drafts[0]};
+            status:'completed',drafts,usage:{repair_calls:1,cost:0.01},selected_index:0,...drafts[0]};
           json={...result,status:'queued'};
         }
         if(api==='/api/scripts'&&req.method()==='GET'&&result)json=[result];
@@ -98,24 +98,49 @@ const model='google/gemini-3.1-pro-preview';
       assert.deepEqual(posts,[]);
       await page.evaluate(()=>location.hash='articles');
       await el('article-topic').fill('指定新词。');
+      const articleRepair=page.locator('#article-precheck .wc-repair input');
+      await articleRepair.waitFor();
+      assert(await articleRepair.isChecked());
+      await articleRepair.uncheck();
+      assert.equal(await page.locator('#article-precheck .wc-high').isVisible(),false);
+      await page.locator('#article-precheck .wc-source-check>summary').click();
       await page.locator('#article-precheck .wc-high').waitFor();
       await page.evaluate(()=>location.hash='scripts');
       await el('script-mode').selectOption('topic');
       await el('script-topic').fill('指定新词。');
-      await page.locator('#script-precheck .wc-high').waitFor();
+      const scriptRepair=page.locator('#script-precheck .wc-repair input');
+      await scriptRepair.waitFor();
+      assert.equal(await scriptRepair.isChecked(),false);
+      await scriptRepair.check();
+      await page.locator('#script-precheck .wc-high').waitFor({state:'attached'});
+      assert.equal(await page.locator('#script-precheck .wc-high').isVisible(),false);
+      assert.match(await el('script-precheck').innerText(),/原文有风险词也能生成/);
+      if(process.env.QA_DIR){
+        await el('script-precheck').scrollIntoViewIfNeeded();
+        await page.screenshot({path:path.join(process.env.QA_DIR,'gate-'+width+'.png')});
+      }
       await noOverflow();
       await el('script-generate').click();
       await el('script-body').waitFor();
       assert.equal(result.request.word_check.platform,'xiaohongshu');
       assert.equal(result.request.word_check.overrides.length,2);
       assert.equal(posts.filter(p=>p==='/api/scripts').length,1);
+      assert.equal(result.request.word_check.auto_repair,true);
+      await page.locator('#script-postcheck .wc-ok').waitFor();
+      assert.match(await el('script-result-model').textContent(),/自动修正 1 次/);
+      assert.match(await el('script-postcheck').innerText(),/通过当前词库检测/);
+      await el('script-title').fill('全网第一');
       const count=page.locator('#script-postcheck .wc-high');
       await count.waitFor();
-      assert.equal(await count.textContent(),'高风险 3 处');
-      await el('script-title').fill('新的示例');
+      assert.equal(await count.textContent(),'高风险 1 处');
+      await el('script-body').fill('联系QQ。');
       await page.locator('#script-postcheck').getByText('高风险 2 处').waitFor();
       await page.locator('#script-postcheck summary').click();
       await page.locator('#script-postcheck mark').first().waitFor();
+      await el('script-title').fill('新标题');
+      await el('script-body').fill('手动修改后的内容。');
+      await page.locator('#script-postcheck .wc-ok').waitFor();
+      assert.equal(posts.filter(p=>p==='/api/scripts').length,1);
       await noOverflow();
       assert.deepEqual(errors,[]);
       await context.close();

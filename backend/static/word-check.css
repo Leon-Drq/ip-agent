@@ -60,3 +60,11 @@
   .wc-dialog .wc-note{font-size:12px}
   #wc-list{max-height:43dvh}
 }
+
+.wc-repair{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
+.wc-repair[hidden]{display:none}
+.wc-repair small{font-size:12px;color:#617587;line-height:1.65}
+.wc-box .wc-repair label,#topic-generate-form .wc-repair label{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;cursor:pointer;min-height:28px}
+.wc-box .wc-repair input,#topic-generate-form .wc-repair input{width:16px;height:16px;min-height:0;padding:0;margin:0;accent-color:#076b80;cursor:pointer}
+.wc-source-check{margin-top:5px}
+.wc-source-check>summary{cursor:pointer;line-height:1.8;font-size:13px;color:#17677b}

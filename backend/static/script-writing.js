@@ -52,7 +52,7 @@ function initializeWritingPage(route) {
     if(article)result.content_kind='article';
     result.variant_count=article||planning?1:3;
     result.variant_prompts=planning?[]:promptFields.map(id=>ui(id).value.trim());
-    if(withId&&caps?.word_check)result.word_check=window.studioWordCheck.settings();
+    if(withId&&caps?.word_check)result.word_check=window.studioWordCheck.settings(caps);
     if(withId)result.request_id=crypto.randomUUID().replace(/-/g,'');
     return result;
   }
@@ -306,7 +306,7 @@ function initializeWritingPage(route) {
     if(mode==='rewrite'||adapting()||!ui('reference').validity.valid)ui('extra').open=true;
     controls();showProfileState();remember();
   }
-  const checkWords=window.studioWordCheck?.bind(route,ui,values,()=>task,draftLabel);
+  const checkWords=window.studioWordCheck?.bind(route,ui,values,()=>task,draftLabel,()=>caps);
   function controls(){
     checkWords?.();
     ui('profile-select').disabled=profileBusy||submitting||initializing;
@@ -482,7 +482,9 @@ function initializeWritingPage(route) {
       const model=caps?.models.find(m=>m.id===modelId)?.name||modelId;
       const cost=typeof task.usage?.cost==='number'?` · 本次 API 用量 $${task.usage.cost.toFixed(5)}`:'';
       const detail=task.perspective;
-      ui('result-model').textContent=model+cost+(detail?' · '+detail.category+' · '+detail.source:'');
+      const repairs=task.usage?.repair_calls;
+      const correction=repairs?' · 本轮自动修正 '+repairs+' 次':'';
+      ui('result-model').textContent=model+cost+correction+(detail?' · '+detail.category+' · '+detail.source:'');
     }
     controls();
   }

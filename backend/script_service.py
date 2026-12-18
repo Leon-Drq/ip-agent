@@ -15,7 +15,7 @@ from urllib.request import getproxies
 from topic_sources import collect_sources, collect_trends, SourceKey
 
 import httpx
-from word_check import WORD_INSTRUCTION, WordSettings
+from word_check import WORD_INSTRUCTION, DeliveryError, WordSettings, add_usage, message_text, revise
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -545,7 +545,7 @@ class OpenRouterWriter:
             message = '密钥属于其他系统用户，请在当前工作室重新连接 OpenRouter。'
         return {'version': 4, 'topic_sources': True, 'trend_search': True, 'articles': True, 'article_to_spoken': True,
                 'roundup_heading': ROUNDUP_HEADING, 'article_flow': True, 'comment_heading': COMMENT_HEADING,
-                'article_perspective': True, 'word_check': True,
+                'article_perspective': True, 'word_check': True, 'word_repair': True,
                 'configured': configured, 'provider': 'openrouter',
                 'default_model': DEFAULT_MODEL, 'models': self.models(), 'message': message}
 
@@ -600,7 +600,9 @@ class OpenRouterWriter:
             atomic_json(self.model_cache, rows)
         return self.status()
 
-    def generate(self, values, angle=None, focus=None, source=None):
+    def generate(self, values, angle=None, focus=None, source=None, can_repair=None):
+        if not values.word_check.active():
+            raise RuntimeError('当前平台没有启用规则，请在规则管理中启用后再生成。')
         key = self.key()
         if not key:
             raise RuntimeError('请先连接 OpenRouter，再生成内容。')
@@ -733,14 +735,23 @@ class OpenRouterWriter:
                          'topic_plan' if values.mode == 'plan' else 'wechat_article' if article else
                          'spoken_scripts' if comparison else 'spoken_script'),
                 'strict': True, 'schema': schema.model_json_schema()}}})
+        usage = {}
+        add_usage(usage, data)
+
+        def correction(turns, response_schema):
+            if can_repair is not None and not can_repair():
+                raise RuntimeError('任务已停止。')
+            return self.request('POST', '/chat/completions', key, {
+                'model': values.model, 'messages': turns, 'temperature': 0.2,
+                'max_tokens': 16000 if comparison else 6000,
+                'provider': {'require_parameters': True},
+                'response_format': {'type': 'json_schema', 'json_schema': {
+                    'name': 'word_corrections', 'strict': True, 'schema': response_schema}}})
+
         try:
-            choice = data['choices'][0]
-            if choice.get('finish_reason') == 'length':
-                raise RuntimeError('模型输出未完成，请稍后重试。')
-            content = choice['message']['content']
-            if isinstance(content, list):
-                content = ''.join(part.get('text', '') for part in content if part.get('type') == 'text')
-            parsed = schema.model_validate_json(content)
+            parsed = schema.model_validate_json(message_text(data))
+            # Repair editable model fields before assembly so evidence, ordering and length checks run again.
+            parsed = revise(parsed, values.word_check, correction, usage)
             if isinstance(parsed, (ArticleTakes, RoundupTakes)):
                 if headings:
                     takes = parsed.assemble(len(headings), tech_plays, values.word_check)
@@ -782,11 +793,14 @@ class OpenRouterWriter:
                 if values.mode == 'profile' and len({re.sub(r'[\W_]+', '', d['topic']).casefold() for d in drafts}) != 3:
                     raise RuntimeError('模型返回了重复选题，请重新生成。')
                 result.update(drafts[0], selected_index=0)
+            # Check the exact assembled copy, including numbered lines and any programmatic openers.
+            values.word_check.require_clean(result, usage)
+        except DeliveryError:
+            raise
+        except RuntimeError as exc:
+            raise DeliveryError(str(exc), usage) from None
         except (KeyError, IndexError, TypeError, ValueError):
-            raise RuntimeError('模型返回的文案格式不完整，请重试。原有文案不会被覆盖。') from None
-        usage = data.get('usage', {})
-        usage = {k: usage[k] for k in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'cost')
-                 if isinstance(usage.get(k), (int, float))}
+            raise DeliveryError('模型返回的文案格式不完整，请重试。原有文案不会被覆盖。', usage) from None
         return result, usage
 
 
@@ -879,6 +893,21 @@ class ScriptService:
             self.pending.put(sid)
             return updated
 
+    def generate_checked(self, sid, batch, values, **kwargs):
+        def active():
+            with self.lock:
+                current = self.records[sid]
+                return current['status'] == 'running' and current.get('write_id') == batch.get('write_id')
+
+        if values.word_check.auto_repair:
+            kwargs['can_repair'] = active
+        content, usage = self.writer.generate(values, **kwargs)
+        # A selected topic may predate the current rule set. Never paste a stale risk into the new draft.
+        if batch.get('ideas'):
+            content['topic'] = content['title'] if values.word_check.findings(values.topic) else values.topic
+        values.word_check.require_clean(content, usage)
+        return content, usage
+
     def write_topics(self, sid, batch):
         settings = ScriptInput(**batch['write_settings'])
         for index in batch['write_indices']:
@@ -890,8 +919,8 @@ class ScriptService:
             kwargs = {'angle': idea['angle'], 'focus': settings.topic}
             if 'source' in idea:
                 kwargs['source'] = idea['source']
-            draft, usage = self.writer.generate(brief, **kwargs)
-            draft.update(idea_index=index, topic=idea['topic'], draft_model=settings.model)
+            draft, usage = self.generate_checked(sid, batch, brief, **kwargs)
+            draft.update(idea_index=index, draft_model=settings.model)
             with self.lock:
                 row = self.get(sid)
                 if row['status'] != 'running' or row['write_id'] != batch['write_id']:
@@ -913,7 +942,7 @@ class ScriptService:
             if row.get('ideas'):
                 self.write_topics(sid, row)
                 return
-            result, usage = self.writer.generate(ScriptInput(**row['request']))
+            result, usage = self.generate_checked(sid, row, ScriptInput(**row['request']))
             with self.lock:
                 if self.get(sid)['status'] == 'running':
                     self.update(sid, **result, usage=usage, status='choosing' if 'ideas' in result else 'completed',
@@ -924,8 +953,12 @@ class ScriptService:
             with self.lock:
                 current = self.get(sid)
                 if current['status'] == 'running' and current.get('write_id') == row.get('write_id'):
+                    usage = current['usage'].copy()
+                    if isinstance(exc, DeliveryError):
+                        for key, amount in exc.usage.items():
+                            usage[key] = usage.get(key, 0) + amount
                     self.update(sid, status=after_interruption(current, 'failed'), error=message,
-                                revision=current['revision'] + 1)
+                                usage=usage, revision=current['revision'] + 1)
 
     def loop(self):
         while True:

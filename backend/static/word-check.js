@@ -18,8 +18,28 @@
   let originals=[], overrides=[], platform='both', problem='', ready=false, compiled=[];
   const all=()=>Array.from(new Map([...originals,...overrides].map(rule=>[rule.id,rule])).values());
   const matchesPlatform=r=>platform==='both'||r.platform===platform;
-  function settings(){
-    return {platform,overrides:overrides.filter(matchesPlatform)};
+  const repairKey='ip-agent.word-repair.v1';
+  let autoRepair=true;
+  try{autoRepair=localStorage.getItem(repairKey)!=='off';}catch{}
+  function settings(caps){
+    const result={platform,overrides:overrides.filter(matchesPlatform)};
+    if(caps?.word_repair)result.auto_repair=autoRepair;
+    return result;
+  }
+  function setRepair(value){
+    autoRepair=value;
+    document.querySelectorAll('.wc-repair input').forEach(input=>{input.checked=value;});
+  }
+  function repairOption(){
+    const wrap=node('div','wc-repair'),label=node('label'),input=node('input');
+    input.type='checkbox';input.checked=autoRepair;
+    input.onchange=()=>{
+      setRepair(input.checked);
+      try{localStorage.setItem(repairKey,autoRepair?'on':'off');}catch{toast('修正设置仅在本页生效。');}
+    };
+    label.append(input,'自动修正');
+    wrap.append(label,node('small','','仅命中时，每次生成最多追加 1 次模型调用，按用量计费。批量写稿按篇计算。'));
+    return wrap;
   }
   // Keep UTF-16 offsets for textarea selection, even across emoji and compatibility forms.
   function normalize(source,positions=false){
@@ -54,7 +74,7 @@
   }
   function ordinary(word,value,start,end,raw,from,to){
     const tail=value.slice(end,end+4);
-    if(word==='最'&&/^(近|后|初|早|晚|新|终|多|少|迟|先|常|大值|小值)/.test(tail))return true;
+    if(word==='最'&&/^(近|后|初|早|晚|新|终|多|少|迟|先|常|大值|小值|想)/.test(tail))return true;
     if(word==='第一'&&(/^(步|次|天|章|节|段|句|条|个|种|版|期|点|项|轮|场|代|页|年|周|季度|部分|时间)/.test(tail)||/^[、，,：:]/.test(raw.slice(to))))return true;
     if(word==='顶'&&/^(部|端|楼|点|上|多|着)/.test(tail))return true;
     if(word==='醉'&&/^(酒|了|意)/.test(tail))return true;
@@ -73,7 +93,7 @@
       let m;
       while((m=re.exec(value))){
         const i=m.index,j=i+m[0].length,from=starts[i],to=ends[j-1];
-        if(ordinary(word,value,i,j,text,from,to))continue;
+        if(ordinary(rule.level==='review'?word:'',value,i,j,text,from,to))continue;
         const old=best.get(from);
         if(!old||old.to<to||(old.to===to&&old.rule.level==='review'&&rule.level==='high')){
           best.set(from,{...pattern,field,from,to});
@@ -159,7 +179,7 @@
     li.append(top,p,node('div','wc-advice',rule.advice));
     return li;
   }
-  function report(host,fields,standalone=false){
+  function report(host,fields,standalone=false,output=false){
     host.replaceChildren();
     const status=node('div','wc-status');
     status.setAttribute('role','status');host.append(status);
@@ -175,7 +195,7 @@
     }
     const hits=inputs.flatMap(scan);
     if(!hits.length){
-      status.append(node('span','wc-ok','当前规则未命中风险词'),node('small','','仍需核对上下文和事实依据。'));
+      status.append(node('span','wc-ok',output?'已通过当前词库检测':'当前规则未命中风险词'),node('small','','仍需核对上下文和事实依据。'));
       return;
     }
     const high=hits.filter(h=>h.rule.level==='high').length;
@@ -319,12 +339,14 @@
     if(location.hash==='#wordcheck')checkManual();
     for(const writer of writers)writer(true);
   }
-  function bind(route,ui,values,getTask,draftLabel){
+  function bind(route,ui,values,getTask,draftLabel,getCaps){
     const pre=ui('precheck'),out=ui('postcheck');
     const row=node('div','wc-row');
     row.append(node('strong','','违禁词检测'),segments(),button('规则管理',manage,'link-button'));
     const note=node('div','wc-note'),source=node('div','wc-report'),draft=node('div','wc-report');
-    pre.append(row,note,source);
+    const reference=node('details','wc-source-check'),repair=repairOption();
+    reference.append(node('summary','','查看创作资料检测结果（仅供参考）'),source);
+    pre.append(row,note,repair,reference);
     const header=node('div','wc-row');
     header.append(node('strong','','成稿检测'),node('small',''));
     out.append(header,draft);
@@ -334,7 +356,12 @@
       clearTimeout(timer);
       timer=setTimeout(()=>{
         if(location.hash!=='#'+route)return;
-        const v=values(false),task=getTask();
+        const v=values(false),task=getTask(),caps=getCaps();
+        repair.hidden=!caps?.word_repair;
+        note.textContent=!ready||problem?problem||'正在加载规则…':!compiled.length?
+          '没有启用的规则，请先打开规则管理。':caps&&!caps.word_repair?
+          '当前后台不支持交付前复检，请更新工作室后台。':
+          '原文有风险词也能生成。系统会检查每份成稿，只交付通过当前词库检测的内容。规则和资料随生成请求发送给文案模型。';
         const fields=[];
         function field(id,name,text){
           const el=ui(id);
@@ -347,7 +374,6 @@
         const input=JSON.stringify(fields.map(f=>f.text));
         if(force||input!==prevInput){
           prevInput=input;
-          note.textContent='自动检查创作资料，生成时按所选规则改写风险表达。规则与资料会随生成请求发送至文案模型，检测结果仅供自查。';
           report(source,fields);
         }
         const items=[];
@@ -371,16 +397,17 @@
           prevOutput=output;
           header.firstChild.textContent=complete?'成稿检测':'选题检测';
           header.lastChild.textContent=platforms[platform]+(complete?' · 含标题、正文和备选文案':'');
-          if(items.length)report(draft,items);
+          if(items.length)report(draft,items,false,true);
         }
       },force?0:160);
     }
     writers.push(update);
     return update;
   }
-  window.studioWordCheck={bind,settings};
+  window.studioWordCheck={bind,settings,repairOption};
   window.addEventListener('studio-route',refresh);
   window.addEventListener('storage',e=>{
+    if(e.key===repairKey||e.key===null)setRepair(e.newValue!=='off');
     if(e.key===key||e.key===null){
       read();refresh();
       if(dialog.open){dialog.close();toast('其他页面更新了规则，请重新打开规则管理。');}
