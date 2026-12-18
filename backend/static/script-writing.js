@@ -211,6 +211,8 @@ function initializeWritingPage(route) {
   const emptyHint=ui('empty').querySelector('p').textContent;
   const adapting=()=>!article&&ui('mode').value==='article_to_spoken';
   const routes=['反差开场','场景切入','观点追问'];
+  const flowRoutes=['标题直入','原文首句','主线追问'];
+  const flowHints=['从原题提炼第一句','跳过署名，保留导语里的亮点','顺着原文提出的问题往下讲'];
   const roundupRoutes=['直接盘点','场景切入','认知反差'];
   const normalHints=['先说意外结果，再讲清原因','带入具体任务，讲清怎么用','追问适用条件，给出判断'];
   function roundupCount(text){
@@ -227,15 +229,22 @@ function initializeWritingPage(route) {
     }
     return list.every((m,i)=>Number(m[2])===i+1||m[2]===chinese(i+1))?list.length:0;
   }
-  function showRoutes(count){
-    const hints=count?['报出 '+count+' 项，预告最有看点的一项','从具体场景讲到实际用途','从日常用法讲到意想不到的用法']:normalHints;
+  function showRoutes(text){
+    const marker=caps?.comment_heading&&new RegExp(caps.comment_heading,'m').exec(text);
+    const source=marker?.index?text.slice(0,marker.index).trimEnd():text;
+    const count=roundupCount(source);
+    const flow=caps?.article_flow&&!count;
+    const names=count?roundupRoutes:flow?flowRoutes:routes;
+    const hints=count?['报出 '+count+' 项，预告最有看点的一项','从具体场景讲到实际用途','从日常用法讲到意想不到的用法']:flow?flowHints:normalHints;
     Array.from(ui('adapt').children).forEach((item,i)=>{
-      item.querySelector('strong').textContent=letters[i]+' · '+(count?roundupRoutes:routes)[i];
+      item.querySelector('strong').textContent=letters[i]+' · '+names[i];
       item.querySelector('span').textContent=hints[i];
     });
     const short=count*20>Number(ui('duration').value)*4;
-    ui('roundup').hidden=!count;
-    ui('roundup').textContent=count?'已识别 '+count+' 项，三稿都按原文顺序讲全。'+(short?'当前时长较紧，建议延长时长或精简原文。':''):'';
+    const ignored=marker?.index?'已排除文末留言。':'';
+    ui('roundup').hidden=!count&&!flow;
+    ui('roundup').textContent=count?'已识别 '+count+' 项，三稿都按原文顺序讲全。'+(short?'当前时长较紧，建议延长时长或精简原文。':'')+ignored
+      :flow?'三稿均按原文顺序讲述，受众设置只影响表达。'+ignored:'';
   }
   let previousArticleForm=null,transferring=false;
   if(!article)ui('reference').addEventListener('invalid',()=>{ui('extra').open=true;});
@@ -274,7 +283,8 @@ function initializeWritingPage(route) {
       source.setCustomValidity(issue);
       source.rows=convert?7:3;
       ui('adapt').hidden=!convert;
-      showRoutes(convert&&!issue?roundupCount(text):0);
+      if(convert)showRoutes(issue?'':text);
+      else ui('roundup').hidden=true;
       ui('extra').classList.toggle('adapting',convert);
       ui('extra-label').textContent=convert?'公众号原文与补充信息':'参考文案与补充信息';
       ui('reference-meta').hidden=!convert&&length<=limit;
@@ -282,9 +292,9 @@ function initializeWritingPage(route) {
       ui('reference-count').toggleAttribute('data-error',!!issue&&!!text);
       ui('empty').querySelector('p').textContent=convert?'粘贴公众号正文，一次生成三篇可直接配音的口播稿。每篇都有三个开场可选。':mode==='profile'?emptyHint:'生成三篇口播稿后，可以在这里对比、编辑和配音。';
       if(convert){
-        ui('topic').placeholder='例如，挑出最省时间的两个用法，讲给第一次用 AI 的人听。';
+        ui('topic').placeholder='例如，保留原标题的悬念，把第二段的例子讲细一点。';
         ui('reference-label').textContent='公众号正文（必填）';
-        source.placeholder='粘贴文章标题和正文，保留重要数字、出处和限制条件。仅填链接无法读取原文。';
+        source.placeholder='建议第一行放标题，下一行起粘贴正文。保留重要数字、出处和限制条件。';
       }
     }
     if(mode==='rewrite'||adapting()||!ui('reference').validity.valid)ui('extra').open=true;
@@ -403,7 +413,7 @@ function initializeWritingPage(route) {
       const header=document.createElement('div');
       header.className='script-card-heading';
       const label=document.createElement('span');
-      label.textContent=task.request.mode==='article_to_spoken'?letters[index]+' · '+(task.roundup_count?roundupRoutes:routes)[index]:task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
+      label.textContent=task.request.mode==='article_to_spoken'?letters[index]+' · '+(task.roundup_count?roundupRoutes:task.article_flow?flowRoutes:routes)[index]:task.ideas?draftName:(draft.topic?'选题 ':draftName+' ')+letters[index];
       header.append(label,button);
       card.append(header);
       if(draft.topic){
@@ -561,7 +571,7 @@ function initializeWritingPage(route) {
       const response=await api('/api/scripts/capabilities',{cache:'no-store'});
       if((response.version||1)<4||(article&&!response.articles)){serviceProblem(true);return;}
       caps=response;
-      if(adapting())showRoutes(roundupCount(ui('reference').value.trim()));
+      if(adapting())modeChanged();
       const previous=ui('model').value;
       ui('backend-notice').hidden=true;
       ui('service-notice').hidden=true;

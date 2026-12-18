@@ -37,7 +37,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
         let json=[];
         if(endpoint==='/api/model-settings')json={revision:1,selected:{}};
         if(endpoint==='/api/remixes/config')json={models:[]};
-        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,
+        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,article_flow:true,comment_heading:'^暂无评论$',
           roundup_heading:'^(玩法)\\s*(\\d+)：(.+)$',
           models:[{id:model,name:'写作模型'}],default_model:model};
         if(endpoint==='/api/scripts'&&req.method()==='GET')json=url.searchParams.has('kind')?[article]:spoken?[spoken]:[];
@@ -48,7 +48,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
         if(endpoint==='/api/scripts'&&req.method()==='POST'){
           posts++;
           spoken={id:'converted',request:req.postDataJSON(),revision:1,updated_at:date,created_at:date,status:'completed',
-            drafts:structuredClone(drafts),selected_index:0,...drafts[0]};
+            article_flow:true,drafts:structuredClone(drafts),selected_index:0,...drafts[0]};
           json={...spoken,status:'queued'};
         }
         if(endpoint==='/api/scripts/converted'){
@@ -84,8 +84,11 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       assert.match(await ui('script-adapt').textContent(),/A · 直接盘点[\s\S]*B · 场景切入[\s\S]*C · 认知反差/);
       assert.match(await ui('script-roundup').textContent(),/已识别 10 项/);
       await ref.fill(numbered.replace('玩法 6：','玩法 9：'));
-      assert.equal(await ui('script-roundup').isVisible(),false);
-      assert.match(await ui('script-adapt').textContent(),/观点追问/);
+      assert.match(await ui('script-roundup').textContent(),/按原文顺序/);
+      await ref.fill('测试标题\n第一句。\n暂无评论\n'+numbered);
+      assert.match(await ui('script-roundup').textContent(),/已排除文末留言/);
+      assert.match(await ui('script-adapt').textContent(),/A · 标题直入[\s\S]*B · 原文首句[\s\S]*C · 主线追问/);
+      assert.match(await ui('script-adapt').textContent(),/主线追问/);
       await ref.fill('https://mp.weixin.qq.com/s/example');
       assert.equal(await ref.evaluate(el=>el.checkValidity()),false);
       await ref.fill('文'.repeat(30001));
@@ -108,7 +111,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       assert.equal(spoken.request.mode,'article_to_spoken');
       assert.equal(spoken.request.structure,'tech');
       assert.equal(await page.locator('#script-candidates article').count(),3);
-      assert.match(await ui('script-candidates').textContent(),/观点追问/);
+      assert.match(await ui('script-candidates').textContent(),/主线追问/);
       await page.locator('#script-hooks button').nth(1).click();
       assert.equal(await ui('script-body').inputValue(),drafts[0].script.replace(hooks[0],hooks[1]));
       await page.locator('#script-candidates button').nth(1).click();

@@ -113,11 +113,79 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(len(roundup_headings('1. 拍照\n2. 剪视频')), 2)
         self.assertEqual(roundup_headings('1.2 倍\n2.4 倍'), [])
 
+    def test_article_flow_pins_title_and_lead_and_ignores_comments(self):
+        source = ('刚刚，星图上线夜间模式！还有更多更新\n\n小报报道\n图片\n黑夜里也能看清星座了！\n'
+                  '这次变化有多大？\n打开软件就能用。\n只向内测用户开放。\n暂无评论\n留言 2\n'
+                  '玩法 1：无关闲聊\n玩法 2：无关传言')
+        drafts = [dict(title=name, titles=['甲', '乙', '丙'], hooks=['其他角度？', '可以用了吗？', '哪里可以看？'],
+                       paragraphs=[dict(source_index=6, text='只向内测用户开放。'),
+                                   dict(source_index=5, text=name + '，打开软件就看得到。')],
+                       ending='那你最想看哪颗星？', notes=[]) for name in ['星图', '夜景', '星空']]
+        drafts[1]['paragraphs'][1]['text'] = '黑夜里也能看清星座了！夜景亮度调低了。'
+        self.content = json.dumps({'drafts': drafts})
+        row = self.create(mode='article_to_spoken', reference=source, topic='', audience='职场新人',
+                          variant_count=3, structure='tech', prefix_prompt='前五秒要直戳痛点').json()
+        self.service.process(row['id'])
+        result = self.service.get(row['id'])
+        self.assertEqual(result['status'], 'completed', result.get('error'))
+        self.assertTrue(result['article_flow'])
+        self.assertNotIn('roundup_count', result)
+        self.assertEqual(result['request']['reference'], source)
+        a, b, c = result['drafts']
+        self.assertTrue(a['script'].startswith('星图上线夜间模式！\n\n星图，打开软件就看得到。\n\n只向内测用户开放。'))
+        self.assertEqual(b['hooks'][0], '黑夜里也能看清星座了！')
+        self.assertEqual(b['script'].count(b['hooks'][0]), 1)
+        self.assertTrue(c['script'].startswith('其他角度？'))
+        payload = json.loads(self.calls[0].content)
+        brief = json.loads(payload['messages'][-1]['content'])
+        self.assertEqual(brief['固定开场'], {'A': a['hooks'][0], 'B': b['hooks'][0]})
+        self.assertNotIn('无关传言', str(brief))
+        self.assertNotIn('打散原文', payload['messages'][0]['content'])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_article_flow_ambiguous_lead_and_custom_instructions(self):
+        for i, (source, prompt) in enumerate([
+            ('标题只有一行。这里直接接正文。', ''),
+            ('第一颗卫星升空了！\n作者：测试\n看这张照片吧！', '第一句用我给的原话'),
+            ('刚刚，发布3个功能！\n图片\n我们只试了一个。', '数字全部换成汉字'),
+        ]):
+            self.content = json.dumps(dict(title='一篇', titles=['甲', '乙', '丙'],
+                                           hooks=['从原文开始。', '另一种开头。', '继续说。'],
+                                           paragraphs=[dict(source_index=1, text='这是用来测试短文章的正文。')],
+                                           ending='还有更多细节。', notes=[]))
+            row = self.create(mode='article_to_spoken', topic='', request_id=str(i)*32, reference=source,
+                              prefix_prompt=prompt).json()
+            self.service.process(row['id'])
+            result = self.service.get(row['id'])
+            self.assertEqual(result['status'], 'completed', result.get('error'))
+            self.assertEqual(result['hooks'][0], '从原文开始。')
+            payload = json.loads(self.calls[-1].content)
+            self.assertEqual(json.loads(payload['messages'][-1]['content'])['固定开场'], {})
+
+    def test_article_flow_preserves_uncertainty_and_obeys_custom_hooks(self):
+        source = '刚刚，望远镜看到了外星城市！一项有待验证的猜想\n作者：测试\n研究人员提出新解释！\n补充观测尚未完成。'
+        takes = [dict(title=name, titles=['甲', '乙', '丙'], hooks=['另一个开头？', '证据呢？', '要等多久？'],
+                      paragraphs=[dict(source_index=3, text=name + '，这项猜想还有待验证。')],
+                      ending='等进一步的观测。', notes=[]) for name in ['遥远星球', '记者', '观测']]
+        self.content = json.dumps({'drafts': takes})
+        row = self.create(mode='article_to_spoken', variant_count=3, reference=source, topic='',
+                          variant_prompts=['', '用另一句开头', '']).json()
+        self.service.process(row['id'])
+        result = self.service.get(row['id'])
+        self.assertEqual(result['status'], 'completed', result.get('error'))
+        self.assertEqual(result['drafts'][0]['hooks'][0], '望远镜看到了外星城市？')
+        self.assertEqual(result['drafts'][1]['hooks'][0], '另一个开头？')
+        takes[0]['paragraphs'][0]['source_index'] = 20
+        self.content = json.dumps({'drafts': takes})
+        row = self.create(request_id='b'*32, mode='article_to_spoken', variant_count=3, reference=source).json()
+        self.service.process(row['id'])
+        self.assertEqual(self.service.get(row['id'])['status'], 'failed')
+
     def test_article_to_spoken_three_routes(self):
         source = '原文标题\n' + '只向测试用户开放。' * 1600
         drafts = [{'title': label, 'titles': ['标题一','标题二','标题三'],
                    'hooks': [f'{label}，公开了？', f'{label}，谁能用？', f'{label}，得等多久？'],
-                   'body': f'{label}这次更新，只有拿到邀请的人能打开。',
+                   'paragraphs': [dict(source_index=2, text=f'{label}这次更新，只有拿到邀请的人能打开。')],
                    'ending': '先看你的账号有没有收到邀请。', 'notes': ['确认测试范围。']}
                   for label in ['第一版','第二版','第三版']]
         self.assertTrue(self.client.get('/api/scripts/capabilities').json()['article_to_spoken'])
@@ -136,15 +204,15 @@ class ScriptTests(unittest.TestCase):
         payload = json.loads(self.calls[0].content)
         messages = payload['messages']
         self.assertIn('科技博主解说', messages[0]['content'])
-        self.assertIn('C 观点追问', messages[0]['content'])
+        self.assertIn('C 主线追问', messages[0]['content'])
         self.assertNotIn(source, messages[0]['content'])
         self.assertIn('短句', messages[1]['content'])
         brief = json.loads(messages[-1]['content'])
-        self.assertEqual(brief['reference'], source)
+        self.assertEqual(brief['reference'], ['1 原文标题', '2 ' + source.split('\n')[1]])
         self.assertIn('540–720', brief['每稿节奏'])
         self.assertEqual(brief['IP 资料']['行业'], 'AI')
         for item, original in zip(row['drafts'], drafts):
-            self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['body'],original['ending']]))
+            self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['paragraphs'][0]['text'],original['ending']]))
             self.assertNotIn('body', item)
         self.assertEqual(self.client.get('/api/scripts?kind=article').json(), [])
         text = row['script'].replace(row['hooks'][0], row['hooks'][2])
@@ -164,7 +232,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_article_to_spoken_rejects_missing_ending_and_repeated_middle(self):
         take = dict(title='示例', titles=['甲','乙','丙'], hooks=['甲','乙','丙'],
-                    body='这个功能只有内测用户才看得到。', ending='先确认账号。', notes=[])
+                    paragraphs=[dict(source_index=1, text='这个功能只有内测用户才看得到。')], ending='先确认账号。', notes=[])
         for i, drafts in enumerate([[take]*3, [take,take,{**take, 'ending':''}]]):
             self.content = json.dumps({'drafts':drafts})
             row = self.create(request_id=str(i)*32, mode='article_to_spoken', reference='测试正文', variant_count=3).json()
