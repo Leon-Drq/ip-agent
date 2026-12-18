@@ -22,6 +22,13 @@ RESULT = {'title': '产品做出来了，为什么没人买？',
           'notes': []}
 
 
+def perspective(**changes):
+    fields = dict(category='工具产品', source='应用建议', source_quote='', after_paragraph=0,
+                  judgment='我会先看开放范围，内测效果很难代表所有人的体验。',
+                  practice='可以先用自己的账号打开设置，看看有没有这个入口。')
+    return {**fields, **changes}
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -68,10 +75,65 @@ class ScriptTests(unittest.TestCase):
         self.service.process(row['id'])
         return self.client.get('/api/scripts/' + row['id']).json()
 
+    def test_spoken_perspective_uses_the_right_material(self):
+        source = '一份观察报告\n小组拿旧数据做了复查。\n结果只覆盖一个样本。\n暂无评论\n我试用了三个月。'
+        experience = '我把两版摘要对照，发现新版漏了时间范围。'
+        take = dict(title='观察', titles=['甲', '乙', '丙'], hooks=['一份新报告。', '再看一下。', '结论可靠吗？'],
+                    paragraphs=[dict(source_index=2, text='小组做了一次复查。'),
+                                dict(source_index=3, text='这里只观察了一个样本。')],
+                    ending='你会检查哪一点？', notes=[])
+        for i, (mode, quote, practice) in enumerate([
+            ('本人经历', '新版漏了时间范围', '我把两版摘要对照，发现新版漏了时间范围。'),
+            ('原文案例', '小组拿旧数据做了复查', '原文中小组拿旧数据做了复查，可以对比两次差异。'),
+            ('应用建议', '', '下次可以先看报告的样本范围，再决定结论能否推广。')
+        ]):
+            opinion = perspective(category='科研进展', source=mode, source_quote=quote, practice=practice,
+                                  judgment='单一样本的结果只够让人继续追问，推广还需要更多证据。', after_paragraph=1)
+            self.content = json.dumps(dict(take, perspective=opinion))
+            row = self.create(mode='article_to_spoken', reference=source, request_id=str(i)*32,
+                              experience=experience if i == 0 else '', duration=30).json()
+            self.service.process(row['id'])
+            result = self.service.get(row['id'])
+            self.assertEqual(result['status'], 'completed', result.get('error'))
+            self.assertEqual(result['perspective'], {'category': '科研进展', 'source': mode})
+            self.assertEqual(result['script'].split('\n\n')[2:4], [opinion['judgment'], practice])
+            self.assertTrue(result['script'].endswith(take['ending']))
+            messages = json.loads(self.calls[i].content)['messages']
+            self.assertEqual(json.loads(messages[-1]['content'])['experience'], experience if i == 0 else '')
+            self.assertIn('独立验证', messages[0]['content'])
+            self.assertNotIn('我试用了三个月', messages[-1]['content'])
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.create(experience='无关资料').status_code, 422)
+        self.assertEqual(self.create(mode='article_to_spoken', reference=source, experience='例'*2001).status_code, 422)
+
+    def test_article_rejects_unsupported_or_missing_perspective(self):
+        for i, detail in enumerate([
+            perspective(source='本人经历', source_quote='作者用了七天'),
+            perspective(source='原文案例', source_quote='留言者使用三个月'),
+            perspective(practice='我亲自试过三个月，确实解决了问题。'),
+            perspective(practice='我拿这项功能试了三天，也碰到了相同的问题。'),
+            perspective(practice=perspective()['judgment']),
+            perspective(judgment=''),
+            perspective(practice=''),
+            None,
+        ]):
+            take = dict(title='文章', titles=['甲', '乙', '丙'], hooks=['甲', '乙', '丙'],
+                        paragraphs=[dict(source_index=1, text='这是文章正文中的一条真实信息。')],
+                        ending='还有什么问题？', notes=[])
+            if detail is not None:
+                take['perspective'] = detail
+            self.content = json.dumps(take)
+            row = self.create(mode='article_to_spoken', request_id=str(i)*32,
+                              reference='作者用了七天。\n暂无评论\n留言者使用三个月').json()
+            self.service.process(row['id'])
+            self.assertEqual(self.service.get(row['id'])['status'], 'failed')
+        self.assertEqual(len(self.calls), 8)
+
     def test_numbered_article(self):
         source = '10 个实用玩法\n' + '\n'.join(f'玩法 {i}：测试案例 {i}\n示例详情' for i in range(1, 11))
         drafts = [{'title': name, 'titles': ['甲', '乙', '丙'],
                    'hooks': ['尤其是第六个，听一遍就能找到位置？', '先听一段声音。', '手上没键盘怎么办？'],
+                   'perspective': perspective(category='清单盘点'),
                    'items': [{'index': i, 'text': f'玩法 {i}：{name}举例{i}。'} for i in range(10, 0, -1)],
                    'ending': '你最想试哪一个？', 'notes': []} for name in ['盘点', '场景', '反差']]
         self.content = json.dumps({'subject': '测试 AI', 'familiar_use': '用它抄笔记', 'drafts': drafts})
@@ -86,7 +148,9 @@ class ScriptTests(unittest.TestCase):
         self.assertTrue(c['script'].startswith('你还在用它抄笔记？看看别人已经拿 测试 AI 干什么了。这 10 个玩法'))
         for draft in (a, b, c):
             lines = draft['script'].split('\n\n')
-            self.assertEqual(len(lines), 12)
+            self.assertEqual(len(lines), 14)
+            self.assertEqual(lines[11:13], [perspective()['judgment'], perspective()['practice']])
+            self.assertEqual(draft['perspective']['category'], '清单盘点')
             self.assertEqual(lines[0], draft['hooks'][0])
             self.assertEqual(lines[1], '第一，'+draft['title']+'举例1。')
             self.assertEqual(lines[10], '第十，'+draft['title']+'举例10。')
@@ -118,7 +182,7 @@ class ScriptTests(unittest.TestCase):
                   '这次变化有多大？\n打开软件就能用。\n只向内测用户开放。\n暂无评论\n留言 2\n'
                   '玩法 1：无关闲聊\n玩法 2：无关传言')
         drafts = [dict(title=name, titles=['甲', '乙', '丙'], hooks=['其他角度？', '可以用了吗？', '哪里可以看？'],
-                       paragraphs=[dict(source_index=6, text='只向内测用户开放。'),
+                       perspective=perspective(), paragraphs=[dict(source_index=6, text='只向内测用户开放。'),
                                    dict(source_index=5, text=name + '，打开软件就看得到。')],
                        ending='那你最想看哪颗星？', notes=[]) for name in ['星图', '夜景', '星空']]
         drafts[1]['paragraphs'][1]['text'] = '黑夜里也能看清星座了！夜景亮度调低了。'
@@ -151,7 +215,7 @@ class ScriptTests(unittest.TestCase):
         ]):
             self.content = json.dumps(dict(title='一篇', titles=['甲', '乙', '丙'],
                                            hooks=['从原文开始。', '另一种开头。', '继续说。'],
-                                           paragraphs=[dict(source_index=1, text='这是用来测试短文章的正文。')],
+                                           perspective=perspective(), paragraphs=[dict(source_index=1, text='这是用来测试短文章的正文。')],
                                            ending='还有更多细节。', notes=[]))
             row = self.create(mode='article_to_spoken', topic='', request_id=str(i)*32, reference=source,
                               prefix_prompt=prompt).json()
@@ -165,7 +229,7 @@ class ScriptTests(unittest.TestCase):
     def test_article_flow_preserves_uncertainty_and_obeys_custom_hooks(self):
         source = '刚刚，望远镜看到了外星城市！一项有待验证的猜想\n作者：测试\n研究人员提出新解释！\n补充观测尚未完成。'
         takes = [dict(title=name, titles=['甲', '乙', '丙'], hooks=['另一个开头？', '证据呢？', '要等多久？'],
-                      paragraphs=[dict(source_index=3, text=name + '，这项猜想还有待验证。')],
+                      perspective=perspective(), paragraphs=[dict(source_index=3, text=name + '，这项猜想还有待验证。')],
                       ending='等进一步的观测。', notes=[]) for name in ['遥远星球', '记者', '观测']]
         self.content = json.dumps({'drafts': takes})
         row = self.create(mode='article_to_spoken', variant_count=3, reference=source, topic='',
@@ -185,7 +249,7 @@ class ScriptTests(unittest.TestCase):
         source = '原文标题\n' + '只向测试用户开放。' * 1600
         drafts = [{'title': label, 'titles': ['标题一','标题二','标题三'],
                    'hooks': [f'{label}，公开了？', f'{label}，谁能用？', f'{label}，得等多久？'],
-                   'paragraphs': [dict(source_index=2, text=f'{label}这次更新，只有拿到邀请的人能打开。')],
+                   'perspective': perspective(), 'paragraphs': [dict(source_index=2, text=f'{label}这次更新，只有拿到邀请的人能打开。')],
                    'ending': '先看你的账号有没有收到邀请。', 'notes': ['确认测试范围。']}
                   for label in ['第一版','第二版','第三版']]
         self.assertTrue(self.client.get('/api/scripts/capabilities').json()['article_to_spoken'])
@@ -212,7 +276,9 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('540–720', brief['每稿节奏'])
         self.assertEqual(brief['IP 资料']['行业'], 'AI')
         for item, original in zip(row['drafts'], drafts):
-            self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['paragraphs'][0]['text'],original['ending']]))
+            self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['paragraphs'][0]['text'],
+                                                           perspective()['judgment'], perspective()['practice'],
+                                                           original['ending']]))
             self.assertNotIn('body', item)
         self.assertEqual(self.client.get('/api/scripts?kind=article').json(), [])
         text = row['script'].replace(row['hooks'][0], row['hooks'][2])
@@ -232,7 +298,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_article_to_spoken_rejects_missing_ending_and_repeated_middle(self):
         take = dict(title='示例', titles=['甲','乙','丙'], hooks=['甲','乙','丙'],
-                    paragraphs=[dict(source_index=1, text='这个功能只有内测用户才看得到。')], ending='先确认账号。', notes=[])
+                    perspective=perspective(), paragraphs=[dict(source_index=1, text='这个功能只有内测用户才看得到。')], ending='先确认账号。', notes=[])
         for i, drafts in enumerate([[take]*3, [take,take,{**take, 'ending':''}]]):
             self.content = json.dumps({'drafts':drafts})
             row = self.create(request_id=str(i)*32, mode='article_to_spoken', reference='测试正文', variant_count=3).json()

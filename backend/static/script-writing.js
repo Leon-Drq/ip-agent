@@ -38,6 +38,9 @@ function initializeWritingPage(route) {
   function values(withId=true){
     const result={mode:ui('mode').value,topic:ui('topic').value.trim(),audience:ui('audience').value.trim(),[sizeField]:Number(ui(article?'length':'duration').value),structure:ui('structure').value,reference:ui('reference').value.trim(),context:ui('context').value.trim(),model:ui('model').value};
     result.prefix_prompt=ui('prefix').value.trim();
+    if(!article&&result.mode==='article_to_spoken'&&caps?.article_perspective){
+      result.experience=ui('experience').value.trim();
+    }
     for(const [key,id] of Object.entries(profileFields))result[key]=ui(id).value.trim();
     const planning=result.mode==='profile';
     if(planning&&ui('trend-mode').checked){
@@ -196,6 +199,7 @@ function initializeWritingPage(route) {
     if(request.mode==='plan')ui('mode').value='profile';
     if(request.mode==='topic'&&request.ip_name===undefined&&request.variant_count!==3)ui('mode').value='profile';
     ui('prefix').value=request.prefix_prompt||'';
+    if(!article)ui('experience').value=request.experience||'';
     promptFields.forEach((id,index)=>{ui(id).value=request.variant_prompts?.[index]||'';});
     if(!article)ui('prompt-options').open=!!request.variant_prompts?.some(Boolean);
     if(!('_profile' in request)){
@@ -283,6 +287,7 @@ function initializeWritingPage(route) {
       source.setCustomValidity(issue);
       source.rows=convert?7:3;
       ui('adapt').hidden=!convert;
+      ui('experience-field').hidden=!convert||!caps?.article_perspective;
       if(convert)showRoutes(issue?'':text);
       else ui('roundup').hidden=true;
       ui('extra').classList.toggle('adapting',convert);
@@ -473,7 +478,8 @@ function initializeWritingPage(route) {
       const modelId=task.draft_model||task.request.model;
       const model=caps?.models.find(m=>m.id===modelId)?.name||modelId;
       const cost=typeof task.usage?.cost==='number'?` · 本次 API 用量 $${task.usage.cost.toFixed(5)}`:'';
-      ui('result-model').textContent=model+cost;
+      const detail=task.perspective;
+      ui('result-model').textContent=model+cost+(detail?' · '+detail.category+' · '+detail.source:'');
     }
     controls();
   }
@@ -635,7 +641,7 @@ function initializeWritingPage(route) {
     finally{connectBusy=false;controls();}
   };
   ui('check-backend').onclick=async()=>{ui('check-backend').disabled=true;try{await capabilities();if(caps)await refresh();}finally{ui('check-backend').disabled=false;controls();}};
-  for(const name of ['mode','topic','audience',article?'length':'duration','structure','reference','context','model','prefix','sources',...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
+  for(const name of ['mode','topic','audience',article?'length':'duration','structure','reference','context','model','prefix','sources',...(article?[]:['experience']),...promptFields,...Object.values(profileFields)])ui(name).addEventListener('input',()=>{
     if(!task&&!newDraft){newDraft=true;++selectionEpoch;}
     modeChanged();
   });
@@ -690,7 +696,7 @@ function initializeWritingPage(route) {
       if(!preferences.model)base.model=source.model||caps?.default_model||blankForm.model;
       if(previous)try{sessionStorage.setItem(roundPrefix+(previous._profile?.key||''),JSON.stringify(previous));}catch{}
       newDraft=true;task=null;selected=null;dirty=false;
-      fill({...base,mode:'article_to_spoken',structure:'tech',topic:'',context:'',
+      fill({...base,mode:'article_to_spoken',structure:'tech',topic:'',context:'',experience:'',
         reference:row.title+'\n\n'+row.script,_profile:profile?{key,revision:profile.revision}:null});
       previousArticleForm=previous;
       ui('undo-import').hidden=!previous;
@@ -706,7 +712,7 @@ function initializeWritingPage(route) {
   if(!article)ui('use').onclick=async()=>{try{await save();const text=ui('body').value.trim();if(!text)return;newCreation();$('script').value=text;countText();$('script').focus();toast('文案已带入创作页，选择声音和数字人即可生成视频。');}catch(e){error(e.message);}};
   ui('again').onclick=()=>ui('form').requestSubmit();ui('retry').onclick=()=>ui('form').requestSubmit();
   ui('cancel').onclick=async()=>{if(!task)return;const id=task.id;try{const row=await send(`/api/scripts/${id}/cancel`,{});put(row);if(selected===id){task=row;drawTask(true);}}catch(e){error(e.message);}};
-  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';previousArticleForm=null;if(!article)ui('undo-import').hidden=true;modeChanged();drawHistory();drawTask();error();ui(adapting()?'reference':'topic').focus();}catch(e){error(e.message);}};
+  ui('new').onclick=async()=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('topic').value='';ui('reference').value='';ui('context').value='';if(!article)ui('experience').value='';previousArticleForm=null;if(!article)ui('undo-import').hidden=true;modeChanged();drawHistory();drawTask();error();ui(adapting()?'reference':'topic').focus();}catch(e){error(e.message);}};
   let lastListError='';
   function historyRefreshError(message){
     const status=ui('history-status');
@@ -762,7 +768,7 @@ function initializeWritingPage(route) {
       }
     }finally{initializing=false;controls();}
   });
-  if(!article)window.addEventListener('studio-script-reference',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('reference').value=String(event.detail?.text||'').slice(0,12000);ui('topic').value=event.detail?.title||'';ui('mode').value='rewrite';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
+  if(!article)window.addEventListener('studio-script-reference',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;ui('experience').value='';ui('reference').value=String(event.detail?.text||'').slice(0,12000);ui('topic').value=event.detail?.title||'';ui('mode').value='rewrite';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
   if(!article)window.addEventListener('studio-script-topic',async event=>{if(submitting)return;++selectionEpoch;try{await save();newDraft=true;task=null;selected=null;dirty=false;if(event.detail?.fromIpLibrary){
       stashRound();fill({...blankForm,model:caps?.default_model||blankForm.model,_profile:null});
       for(const id of Object.values(profileFields))ui(id).value='';
@@ -771,7 +777,7 @@ function initializeWritingPage(route) {
       if([...ui('structure').options].some(o=>o.value===event.detail.structure))ui('structure').value=event.detail.structure;
       ui('extra').open=true;
     }
-    ui('topic').value=String(event.detail?.topic||'').slice(0,500);ui('reference').value=String(event.detail?.reference||'').slice(0,12000);ui('mode').value='topic';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
+    ui('experience').value='';ui('topic').value=String(event.detail?.topic||'').slice(0,500);ui('reference').value=String(event.detail?.reference||'').slice(0,12000);ui('mode').value='topic';modeChanged();drawTask();drawHistory();navigate('scripts');}catch(e){error(e.message);}});
   window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
   async function poll(){
     try{

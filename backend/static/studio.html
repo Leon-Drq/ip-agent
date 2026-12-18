@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=article-voice-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=article-insight-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
   <link rel="stylesheet" href="/static/video-batch.css?v=1">
 </head>
@@ -137,7 +137,13 @@
             <details id="script-extra" class="script-disclosure"><summary id="script-extra-label">参考文案与补充信息</summary>
               <div class="script-brief-fields"><div><label for="script-reference" id="script-reference-label">参考文案（选填）</label><textarea id="script-reference" rows="3" maxlength="12000" placeholder="粘贴希望借鉴或改写的文案"></textarea>
                 <div id="script-reference-meta" class="script-hint" hidden><span id="script-reference-count"></span><button type="button" class="link-button" id="script-undo-import" hidden>恢复带入前的填写内容</button></div></div>
-                <div><label for="script-context">补充信息（选填）</label><textarea id="script-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
+                <div><label for="script-context">补充信息（选填）</label><textarea id="script-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea>
+                  <div id="script-experience-field" hidden>
+                    <label for="script-experience">我的实际经历（选填）</label>
+                    <textarea id="script-experience" rows="3" maxlength="2000" aria-describedby="script-experience-hint" placeholder="你用它做了什么？碰到了什么问题？最后怎么解决的？"></textarea>
+                    <p id="script-experience-hint" class="script-hint">每稿都会结合原文给出判断。没有亲测可留空，系统会引用文中案例或给出应用建议。</p>
+                  </div>
+                </div></div>
             </details>
           </form>
           <div class="script-submit-row">
@@ -497,7 +503,7 @@
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=speaker-20261217-1" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
-<script src="/static/script-writing.js?v=article-flow-1" defer></script>
+<script src="/static/script-writing.js?v=article-insight-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

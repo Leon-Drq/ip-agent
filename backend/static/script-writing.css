@@ -103,6 +103,9 @@
 .script-adapt strong,.script-adapt span {display:block;font-size:13px;line-height:1.6}
 .script-adapt strong {color:#175669}
 .script-adapt span {color:#496573}
+#script-experience-field {margin-top:12px}
+#script-experience-hint {margin:5px 0 0;line-height:1.5;color:#526780}
+#script-extra.adapting:has(#script-experience-field:not([hidden])) #script-reference {min-height:244px}
 #script-reference-meta:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:6px 0 0}
 #script-reference-meta [data-error] {color:#9d332c}
 #script-extra.adapting .script-brief-fields {grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}

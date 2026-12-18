@@ -8,7 +8,7 @@ const root=process.env.STUDIO_STATIC||path.resolve(__dirname,'../backend/static'
 const date='2026-01-01T00:00:00';
 const hooks=['断网了，笔记还能搜吗？','飞机上能搜到上次会议的笔记吗？','这次更新，最有用的功能藏在断网以后。'];
 const drafts=['反差','场景','观点'].map((word,index)=>({
-  title:word+'版',titles:['甲','乙','丙'],hooks,notes:[],
+  title:word+'版',perspective:{category:'工具产品',source:'本人经历'},titles:['甲','乙','丙'],hooks,notes:[],
   script:hooks[0]+'\n\n'+word+'示例。原来要联网，现在可以离线搜本地笔记。\n\n出门前，先看看那条笔记在不在本机。'
 }));
 (async()=>{
@@ -37,7 +37,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
         let json=[];
         if(endpoint==='/api/model-settings')json={revision:1,selected:{}};
         if(endpoint==='/api/remixes/config')json={models:[]};
-        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,article_flow:true,comment_heading:'^暂无评论$',
+        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,article_flow:true,article_perspective:true,comment_heading:'^暂无评论$',
           roundup_heading:'^(玩法)\\s*(\\d+)：(.+)$',
           models:[{id:model,name:'写作模型'}],default_model:model};
         if(endpoint==='/api/scripts'&&req.method()==='GET')json=url.searchParams.has('kind')?[article]:spoken?[spoken]:[];
@@ -73,8 +73,13 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       assert.equal(await ui('script-structure').inputValue(),'tech');
       assert.equal(await ui('script-ip-name').inputValue(),'科技号');
       assert.equal(posts,0);
+      assert.equal(await ui('script-experience').isVisible(),true);
+      assert.equal(await ui('script-experience').inputValue(),'');
+      const experience='上次出差时，我离线查到了一份本地笔记。';
+      await ui('script-experience').fill(experience);
       await ui('script-mode').selectOption('rewrite');
       assert.equal(await ui('script-adapt').isVisible(),false);
+      assert.equal(await ui('script-experience').isVisible(),false);
       await ui('script-mode').selectOption('article_to_spoken');
       await ui('script-duration').selectOption('180');
       await ui('script-topic').fill('给经常出差的人讲，保留实用限制。');
@@ -106,6 +111,8 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await ui('script-generate').click();
       await ui('script-body').waitFor();
       assert.equal(spoken.request.reference,full);
+      assert.equal(spoken.request.experience,experience);
+      assert.match(await ui('script-result-model').textContent(),/工具产品 · 本人经历/);
       assert.equal(spoken.request.duration,180);
       assert.equal(spoken.request.variant_count,3);
       assert.equal(spoken.request.mode,'article_to_spoken');
@@ -126,7 +133,10 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await ui('script-body').waitFor();
       assert.equal(await ui('script-mode').inputValue(),'article_to_spoken');
       assert.equal(await ref.inputValue(),full);
+      assert.equal(await ui('script-experience').inputValue(),experience);
       assert.equal(await ui('script-body').inputValue(),'我自己写的第一句。\n\n后面的内容。');
+      await ui('script-new').click();
+      assert.equal(await ui('script-experience').inputValue(),'');
       assert.equal(posts,1);
       assert.equal(article.script,edited);
       assert.deepEqual(errors,[]);
