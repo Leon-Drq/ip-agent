@@ -249,7 +249,7 @@ function initializeWritingPage(route) {
     const ignored=marker?.index?'已排除文末留言。':'';
     ui('roundup').hidden=!count&&!flow;
     ui('roundup').textContent=count?'已识别 '+count+' 项，三稿都按原文顺序讲全。'+(short?'当前时长较紧，建议延长时长或精简原文。':'')+ignored
-      :flow?'三稿均按原文顺序讲述，受众设置只影响表达。'+ignored:'';
+      :flow?'三稿均按原文顺序讲述，受众设置只影响表达。'+(caps?.spoken_sources?'引用数据时优先交代原文出处和统计范围。':'')+ignored:'';
   }
   let previousArticleForm=null,transferring=false;
   if(!article)ui('reference').addEventListener('invalid',()=>{ui('extra').open=true;});

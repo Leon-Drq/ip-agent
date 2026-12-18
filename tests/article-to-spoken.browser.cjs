@@ -37,7 +37,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
         let json=[];
         if(endpoint==='/api/model-settings')json={revision:1,selected:{}};
         if(endpoint==='/api/remixes/config')json={models:[]};
-        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,article_flow:true,article_perspective:true,comment_heading:'^暂无评论$',
+        if(endpoint==='/api/scripts/capabilities')json={version:4,configured:true,articles:true,article_to_spoken:true,article_flow:true,article_perspective:true,spoken_sources:true,comment_heading:'^暂无评论$',
           roundup_heading:'^(玩法)\\s*(\\d+)：(.+)$',
           models:[{id:model,name:'写作模型'}],default_model:model};
         if(endpoint==='/api/scripts'&&req.method()==='GET')json=url.searchParams.has('kind')?[article]:spoken?[spoken]:[];
@@ -91,7 +91,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await ref.fill(numbered.replace('玩法 6：','玩法 9：'));
       assert.match(await ui('script-roundup').textContent(),/按原文顺序/);
       await ref.fill('测试标题\n第一句。\n暂无评论\n'+numbered);
-      assert.match(await ui('script-roundup').textContent(),/已排除文末留言/);
+      assert.match(await ui('script-roundup').textContent(),/引用数据时优先交代原文出处和统计范围。已排除文末留言/);
       assert.match(await ui('script-adapt').textContent(),/A · 标题直入[\s\S]*B · 原文首句[\s\S]*C · 主线追问/);
       assert.match(await ui('script-adapt').textContent(),/主线追问/);
       await ref.fill('https://mp.weixin.qq.com/s/example');
