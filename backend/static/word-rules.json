@@ -1,0 +1,793 @@
+[
+  {
+    "id": "douyin-super",
+    "platform": "douyin",
+    "category": "极限与绝对化",
+    "level": "high",
+    "terms": [
+      "最好",
+      "最佳",
+      "最强",
+      "最优",
+      "最便宜",
+      "最低价",
+      "最高级",
+      "国家级",
+      "全网第一",
+      "行业第一",
+      "第一品牌",
+      "唯一",
+      "顶级",
+      "顶尖",
+      "无可替代",
+      "100%有效",
+      "百分百有效",
+      "零缺陷",
+      "永不失败",
+      "所有人都适合",
+      "醉好",
+      "醉强",
+      "醉便宜",
+      "醉低价",
+      "醉佳",
+      "顶极",
+      "鼎级",
+      "zui好",
+      "zui便宜"
+    ],
+    "advice": "去掉无依据的最高级。写清适合谁、比较范围和具体差异，排名需提供可核实的来源。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-super",
+    "platform": "xiaohongshu",
+    "category": "极限与绝对化",
+    "level": "high",
+    "terms": [
+      "最好",
+      "最佳",
+      "最强",
+      "最优",
+      "最便宜",
+      "最低价",
+      "最高级",
+      "国家级",
+      "全网第一",
+      "行业第一",
+      "第一品牌",
+      "唯一",
+      "顶级",
+      "顶尖",
+      "无可替代",
+      "100%有效",
+      "百分百有效",
+      "零缺陷",
+      "永不失败",
+      "所有人都适合",
+      "醉好",
+      "醉强",
+      "醉便宜",
+      "醉低价",
+      "醉佳",
+      "顶极",
+      "鼎级",
+      "zui好",
+      "zui便宜"
+    ],
+    "advice": "去掉无依据的最高级。写清适合谁、比较范围和具体差异，排名需提供可核实的来源。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-context",
+    "platform": "douyin",
+    "category": "语境与排名",
+    "level": "review",
+    "terms": [
+      "最",
+      "第一",
+      "100%",
+      "百分百",
+      "永久"
+    ],
+    "advice": "核对是否在作推广承诺。客观时间、步骤或有出处的数据可结合上下文保留。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-context",
+    "platform": "xiaohongshu",
+    "category": "语境与排名",
+    "level": "review",
+    "terms": [
+      "最",
+      "第一",
+      "100%",
+      "百分百",
+      "永久"
+    ],
+    "advice": "核对是否在作推广承诺。客观时间、步骤或有出处的数据可结合上下文保留。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-effect",
+    "platform": "douyin",
+    "category": "功效与结果承诺",
+    "level": "high",
+    "terms": [
+      "包见效",
+      "保证有效",
+      "{数}天根治",
+      "{数}天变白",
+      "{数}次见效",
+      "永久不反弹",
+      "彻底治愈",
+      "零副作用",
+      "绝对安全",
+      "永不过敏",
+      "绝不过敏",
+      "任何人都有效",
+      "无效包治"
+    ],
+    "advice": "删去时限、疗效和安全保证，讲清适用条件和注意事项。没有依据的功效直接删除。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-effect",
+    "platform": "xiaohongshu",
+    "category": "功效与结果承诺",
+    "level": "high",
+    "terms": [
+      "包见效",
+      "保证有效",
+      "{数}天根治",
+      "{数}天变白",
+      "{数}次见效",
+      "永久不反弹",
+      "彻底治愈",
+      "零副作用",
+      "绝对安全",
+      "永不过敏",
+      "绝不过敏",
+      "任何人都有效",
+      "无效包治"
+    ],
+    "advice": "删去时限、疗效和安全保证，讲清适用条件和注意事项。没有依据的功效直接删除。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-contact",
+    "platform": "douyin",
+    "category": "站外导流",
+    "level": "high",
+    "terms": [
+      "加微信",
+      "加我微信",
+      "加微",
+      "加V",
+      "加薇",
+      "加威信",
+      "加薇信",
+      "加我V",
+      "V信",
+      "薇信",
+      "微芯",
+      "weixin",
+      "wechat",
+      "VX",
+      "WX",
+      "联系QQ",
+      "扫码咨询",
+      "外部购买链接",
+      "加群领资料",
+      "主页找联系方式",
+      "看图片找我",
+      "私信发站外地址",
+      "去其他平台找同名账号",
+      "主页有联系方式"
+    ],
+    "advice": "删除站外联系方式和暗号，改用平台允许的店铺、咨询或交易入口。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-contact",
+    "platform": "xiaohongshu",
+    "category": "站外导流",
+    "level": "high",
+    "terms": [
+      "加微信",
+      "加我微信",
+      "加微",
+      "加V",
+      "加薇",
+      "加威信",
+      "加薇信",
+      "加我V",
+      "V信",
+      "薇信",
+      "微芯",
+      "weixin",
+      "wechat",
+      "VX",
+      "WX",
+      "联系QQ",
+      "扫码咨询",
+      "外部购买链接",
+      "加群领资料",
+      "主页找联系方式",
+      "看图片找我",
+      "私信发站外地址",
+      "去其他平台找同名账号",
+      "主页有联系方式"
+    ],
+    "advice": "删除站外联系方式和暗号，改用平台允许的店铺、咨询或交易入口。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-info",
+    "platform": "douyin",
+    "category": "联系方式与外链",
+    "level": "review",
+    "terms": [
+      "微信",
+      "微信号",
+      "手机号",
+      "QQ号",
+      "二维码",
+      "第三方链接",
+      "{手机}",
+      "http://",
+      "https://",
+      "www.",
+      "QQ{数}",
+      "扫码"
+    ],
+    "advice": "确认是否引导站外联系或交易。介绍产品功能、新闻引用等需结合语境判断。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-info",
+    "platform": "xiaohongshu",
+    "category": "联系方式与外链",
+    "level": "review",
+    "terms": [
+      "微信",
+      "微信号",
+      "手机号",
+      "QQ号",
+      "二维码",
+      "第三方链接",
+      "{手机}",
+      "http://",
+      "https://",
+      "www.",
+      "QQ{数}",
+      "扫码"
+    ],
+    "advice": "确认是否引导站外联系或交易。介绍产品功能、新闻引用等需结合语境判断。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-bait",
+    "platform": "douyin",
+    "category": "互动利益交换",
+    "level": "high",
+    "terms": [
+      "点赞兑换福利",
+      "关注后送链接",
+      "指定评论换资料",
+      "评论领钱",
+      "点赞领钱",
+      "关注领福利"
+    ],
+    "advice": "去掉利益交换条件，可围绕内容提出具体问题，邀请自愿讨论。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-bait",
+    "platform": "xiaohongshu",
+    "category": "互动利益交换",
+    "level": "high",
+    "terms": [
+      "点赞兑换福利",
+      "关注后送链接",
+      "指定评论换资料",
+      "评论领钱",
+      "点赞领钱",
+      "关注领福利"
+    ],
+    "advice": "去掉利益交换条件，可围绕内容提出具体问题，邀请自愿讨论。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-rush",
+    "platform": "douyin",
+    "category": "稀缺与催单",
+    "level": "high",
+    "terms": [
+      "最后{数}件",
+      "最后{数}单",
+      "万人疯抢",
+      "零差评",
+      "销量全网第一",
+      "最后一批",
+      "马上永久下架",
+      "仅剩{数}个名额",
+      "全网最低价"
+    ],
+    "advice": "按实际库存、活动期限和价格陈述，有明确依据再写限时优惠，不制造紧迫感。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-rush",
+    "platform": "xiaohongshu",
+    "category": "稀缺与催单",
+    "level": "high",
+    "terms": [
+      "最后{数}件",
+      "最后{数}单",
+      "万人疯抢",
+      "零差评",
+      "销量全网第一",
+      "最后一批",
+      "马上永久下架",
+      "仅剩{数}个名额",
+      "全网最低价"
+    ],
+    "advice": "按实际库存、活动期限和价格陈述，有明确依据再写限时优惠，不制造紧迫感。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-rank",
+    "platform": "douyin",
+    "category": "数据与背书",
+    "level": "review",
+    "terms": [
+      "销量第一",
+      "{数}万人推荐",
+      "{数}%的人都有效",
+      "检测证明绝对安全",
+      "连续{数}年销量第一",
+      "权威机构认证第一",
+      "医生都在推荐",
+      "除菌率{数}%"
+    ],
+    "advice": "补充可核查的来源、时间、样本和适用范围。无法证实的排名或推荐请删去。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-rank",
+    "platform": "xiaohongshu",
+    "category": "数据与背书",
+    "level": "review",
+    "terms": [
+      "销量第一",
+      "{数}万人推荐",
+      "{数}%的人都有效",
+      "检测证明绝对安全",
+      "连续{数}年销量第一",
+      "权威机构认证第一",
+      "医生都在推荐",
+      "除菌率{数}%"
+    ],
+    "advice": "补充可核查的来源、时间、样本和适用范围。无法证实的排名或推荐请删去。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-revenue",
+    "platform": "douyin",
+    "category": "金融理财与副业",
+    "level": "high",
+    "terms": [
+      "稳赚不赔",
+      "保本高收益",
+      "零风险投资",
+      "保证翻倍",
+      "内部稳赚渠道",
+      "日入上千",
+      "躺赚",
+      "百分百回本",
+      "100%回本",
+      "无视征信",
+      "保证下款"
+    ],
+    "advice": "说明投入、成本和风险，避免承诺收益、回本或审批结果。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-revenue",
+    "platform": "xiaohongshu",
+    "category": "金融理财与副业",
+    "level": "high",
+    "terms": [
+      "稳赚不赔",
+      "保本高收益",
+      "零风险投资",
+      "保证翻倍",
+      "内部稳赚渠道",
+      "日入上千",
+      "躺赚",
+      "百分百回本",
+      "100%回本",
+      "无视征信",
+      "保证下款"
+    ],
+    "advice": "说明投入、成本和风险，避免承诺收益、回本或审批结果。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-super2",
+    "platform": "douyin",
+    "category": "夸大与比较",
+    "level": "high",
+    "terms": [
+      "全网首发",
+      "天花板",
+      "秒杀同行",
+      "全网最",
+      "顶配第一"
+    ],
+    "advice": "改讲可验证的产品定位、价格或具体体验，避免无依据的行业比较。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-homophone",
+    "platform": "douyin",
+    "category": "谐音与价格暗示",
+    "level": "review",
+    "terms": [
+      "醉",
+      "顶",
+      "运险险",
+      "{数}米"
+    ],
+    "advice": "核对是否用谐音、单位或暗号隐藏价格和营销目的。实际距离、日常用语可按语境保留。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-medical",
+    "platform": "douyin",
+    "category": "医疗与资质宣传",
+    "level": "high",
+    "terms": [
+      "根治",
+      "降糖",
+      "消炎",
+      "HPV转阴",
+      "医用级",
+      "药妆",
+      "无副作用",
+      "祖传秘方"
+    ],
+    "advice": "删去治疗承诺，核对产品资质。可按标签介绍具体成分和用途。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-beauty",
+    "platform": "douyin",
+    "category": "美妆与食品功效",
+    "level": "review",
+    "terms": [
+      "治疗",
+      "美白",
+      "减肥",
+      "生发",
+      "抗衰老",
+      "增强免疫力"
+    ],
+    "advice": "区分科普与商品宣传，按实际产品资料说明成分和适用范围，不暗示治疗效果。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-pressure",
+    "platform": "douyin",
+    "category": "逼单与虚假福利",
+    "level": "high",
+    "terms": [
+      "手慢无",
+      "错过等一年",
+      "马上涨价",
+      "全民免单",
+      "内部价",
+      "必中奖",
+      "最后X件"
+    ],
+    "advice": "删去催单和必中承诺，按活动页面写明适用对象、期限和领取条件。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-guarantee",
+    "platform": "douyin",
+    "category": "售后与价格承诺",
+    "level": "high",
+    "terms": [
+      "无效退款",
+      "保价",
+      "保价XX",
+      "假一赔万",
+      "假一赔{数}"
+    ],
+    "advice": "核实售后条款，写明保障期限和条件，避免超出实际范围的承诺。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-drain",
+    "platform": "douyin",
+    "category": "引流与诱导互动",
+    "level": "high",
+    "terms": [
+      "私我",
+      "线下交易",
+      "链接跳转",
+      "点赞必火",
+      "亮灯牌进群"
+    ],
+    "advice": "去掉站外引导和奖励条件，使用平台提供的互动或交易功能。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-belief",
+    "platform": "douyin",
+    "category": "迷信营销",
+    "level": "review",
+    "terms": [
+      "招财",
+      "风水",
+      "占卜",
+      "旺夫"
+    ],
+    "advice": "检查是否借迷信暗示商品效果或诱导消费，改讲客观特征。",
+    "enabled": true
+  },
+  {
+    "id": "douyin-sensitive",
+    "platform": "douyin",
+    "category": "敏感话题与不当行为",
+    "level": "review",
+    "terms": [
+      "政治评论",
+      "歧视",
+      "低俗",
+      "暴力",
+      "猎奇商品",
+      "货不对版",
+      "预售改现货",
+      "卖惨诱导消费"
+    ],
+    "advice": "核对上下文，避免歧视、猎奇和误导性宣传。商品、发货状态应与实际一致。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-traffic",
+    "platform": "xiaohongshu",
+    "category": "虚假互动",
+    "level": "high",
+    "terms": [
+      "互赞互关",
+      "互粉互评",
+      "刷收藏",
+      "批量互助涨粉"
+    ],
+    "advice": "去掉互刷和批量涨粉要求，邀请读者交流真实感受。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-compare",
+    "platform": "xiaohongshu",
+    "category": "贬低同行",
+    "level": "high",
+    "terms": [
+      "吊打同行",
+      "碾压所有品牌",
+      "别家都是智商税",
+      "同行全是骗子",
+      "99%还原大牌",
+      "和某品牌完全同源",
+      "完全同源"
+    ],
+    "advice": "删除攻击与无依据的同源说法，使用同条件下可验证的产品比较。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-skin",
+    "platform": "xiaohongshu",
+    "category": "美妆护肤",
+    "level": "high",
+    "terms": [
+      "{数}天美白",
+      "{数}天祛斑",
+      "永久祛皱",
+      "根治痘痘",
+      "祛痘根治",
+      "消炎杀菌",
+      "治疗皮炎",
+      "细胞再生",
+      "零刺激",
+      "绝不过敏",
+      "药妆",
+      "医美级",
+      "医用护肤品",
+      "永久抗衰",
+      "适合所有敏感肌"
+    ],
+    "advice": "去掉疾病治疗及无条件保证，按实际备案和证据介绍成分、肤质与使用感受。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-cosmetic",
+    "platform": "xiaohongshu",
+    "category": "美妆功效核对",
+    "level": "review",
+    "terms": [
+      "美白",
+      "防晒",
+      "防脱发",
+      "祛痘",
+      "修护",
+      "抗皱"
+    ],
+    "advice": "核对所述功效与产品资料、适用条件是否一致。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-shape",
+    "platform": "xiaohongshu",
+    "category": "医美与身材管理",
+    "level": "high",
+    "terms": [
+      "无风险整形",
+      "永久定型",
+      "一次祛斑",
+      "百分百成功",
+      "100%成功",
+      "术后零恢复期",
+      "无痛无副作用",
+      "{数}天瘦{数}斤",
+      "躺着就能瘦",
+      "绝不反弹"
+    ],
+    "advice": "避免承诺无风险或快速瘦身，核实资质，说明适用条件与限制。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-food",
+    "platform": "xiaohongshu",
+    "category": "食品、滋补与保健品",
+    "level": "high",
+    "terms": [
+      "防癌抗癌",
+      "防癌",
+      "抗癌",
+      "治疗失眠",
+      "降低血糖",
+      "根治便秘",
+      "清除血管垃圾",
+      "治疗脂肪肝",
+      "预防疾病",
+      "增强抵抗力",
+      "提高免疫力",
+      "替代药物"
+    ],
+    "advice": "去掉防病、治病及替药暗示，介绍配料、营养、口味和食用方式。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-child",
+    "platform": "xiaohongshu",
+    "category": "母婴育儿",
+    "level": "high",
+    "terms": [
+      "优于母乳",
+      "完全替代母乳",
+      "宝宝吃了更聪明",
+      "保证长高",
+      "根治湿疹",
+      "绝对无害",
+      "百分百安全",
+      "100%安全",
+      "不补就落后",
+      "错过黄金期就晚了"
+    ],
+    "advice": "按实际用途说明适用年龄和注意事项，删去发育保证和恐吓话术。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-education",
+    "platform": "xiaohongshu",
+    "category": "教育培训与考证",
+    "level": "high",
+    "terms": [
+      "保过",
+      "包上岸",
+      "百分百录取",
+      "100%录取",
+      "保证拿证",
+      "包就业",
+      "免考拿证",
+      "内部真题",
+      "命题老师参与",
+      "零基础月入过万",
+      "学完直接变现"
+    ],
+    "advice": "介绍课程内容、适合对象和学习路径，不保证考试、就业或变现结果。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-clean",
+    "platform": "xiaohongshu",
+    "category": "家居日用与清洁",
+    "level": "high",
+    "terms": [
+      "零甲醛",
+      "彻底除醛",
+      "永久除螨",
+      "100%杀菌",
+      "百分百杀菌",
+      "消灭所有细菌",
+      "绝对无毒",
+      "终身有效",
+      "所有污渍一次去除"
+    ],
+    "advice": "删除绝对保证，提供实际检测条件、对象和使用范围。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-rate",
+    "platform": "xiaohongshu",
+    "category": "检测数据",
+    "level": "review",
+    "terms": [
+      "除菌率",
+      "净化率",
+      "除醛率"
+    ],
+    "advice": "核实报告和测试条件，不把实验结果扩展到所有使用环境。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-pet",
+    "platform": "xiaohongshu",
+    "category": "宠物用品",
+    "level": "high",
+    "terms": [
+      "根治猫癣",
+      "治疗皮肤病",
+      "永久驱虫",
+      "100%杀灭寄生虫",
+      "吃了永不生病",
+      "所有宠物都适用"
+    ],
+    "advice": "介绍配料、用途和适用宠物，避免把普通用品写成治疗方案。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-fear",
+    "platform": "xiaohongshu",
+    "category": "焦虑营销",
+    "level": "high",
+    "terms": [
+      "再不护肤就毁脸了",
+      "输在起跑线",
+      "再不买就晚了"
+    ],
+    "advice": "避免用恐吓或制造对立促销，说明实际需求和选择依据。",
+    "enabled": true
+  },
+  {
+    "id": "xiaohongshu-proof",
+    "platform": "xiaohongshu",
+    "category": "真实体验与 AI 标识",
+    "level": "review",
+    "terms": [
+      "亲测一个月赚十万",
+      "真实素人实拍",
+      "亲测",
+      "实测",
+      "真人实拍",
+      "虚拟人物",
+      "数字人",
+      "AI生成",
+      "AI合成"
+    ],
+    "advice": "核对经历与素材来源。AI 生成或合成内容请检查发布标识，不把模拟展示包装成亲测。",
+    "enabled": true
+  }
+]

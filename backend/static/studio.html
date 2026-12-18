@@ -15,9 +15,11 @@
   <link rel="stylesheet" href="/static/script-writing.css?v=article-insight-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
   <link rel="stylesheet" href="/static/video-batch.css?v=1">
+  <link rel="stylesheet" href="/static/word-check.css?v=20261218-3">
 </head>
 <body>
 <svg class="defs" aria-hidden="true"><defs>
+  <symbol id="i-wordcheck" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zM8.7 11.8l2.2 2.2 4.6-4.8"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8"/></symbol>
   <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2M8 21h8"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></symbol>
@@ -45,6 +47,7 @@
     <a href="#voices" data-route="voices"><svg><use href="#i-mic"/></svg>语音克隆<span id="voice-count" class="nav-count">0</span></a>
     <a href="#scripts" data-route="scripts"><svg><use href="#i-document"/></svg>口播文案</a>
     <a href="#articles" data-route="articles"><svg><use href="#i-document"/></svg>公众号文章</a>
+    <a href="#wordcheck" data-route="wordcheck"><svg><use href="#i-wordcheck"/></svg>违禁词检测</a>
     <a href="#extract" data-route="extract"><svg><use href="#i-document"/></svg>视频文案提取</a>
     <a href="#create" data-route="create"><svg><use href="#i-video"/></svg>数字人视频</a>
     <a href="#remix" data-route="remix"><svg><use href="#i-remix"/></svg>爆款视频复刻</a>
@@ -71,6 +74,36 @@
       </div>
       <div class="section-heading"><h2>最近的作品</h2><a href="#projects">查看全部<svg><use href="#i-arrow"/></svg></a></div>
       <div class="projects-grid" id="home-projects"></div>
+    </section>
+    <section class="page" id="page-wordcheck" aria-label="违禁词检测" hidden>
+      <div class="page-heading"><div><span class="eyebrow">CONTENT CHECK</span><h1>违禁词检测</h1></div>
+        <button type="button" class="button" id="wc-manage"><svg aria-hidden="true"><use href="#i-wordcheck"/></svg>规则管理</button>
+      </div>
+      <div class="wc-layout">
+        <section class="script-panel wc-input">
+          <div class="wc-row"><h2><label for="wc-manual">待检测文案</label></h2><div id="wc-mode"></div></div>
+          <textarea id="wc-manual" maxlength="50000" rows="14" placeholder="粘贴标题、正文、口播稿或评论，输入后自动检测。"></textarea>
+          <div class="wc-row wc-actions"><small id="wc-count">0 / 50,000 字</small>
+            <button type="button" class="link-button" id="wc-clear">清空</button>
+            <button type="button" class="button" id="wc-copy">复制文案</button>
+            <button type="button" class="button dark" id="wc-check">立即检测</button></div>
+          <p class="wc-note">只在浏览器内检测，文案不会上传或保存。检测不调用文案模型。</p>
+        </section>
+        <section class="script-panel wc-output">
+          <h2>检测结果</h2><div id="wc-results"></div>
+          <p class="wc-note">仅按所选词库提示风险，无法判断所有暗示和事实真伪。命中需看语境，未命中也不保证通过平台审核。</p>
+        </section>
+      </div>
+      <details class="script-panel wc-guide">
+        <summary>发布前人工复核</summary>
+        <ul>
+          <li>核对标题、封面和正文中的排名、效果承诺、价格与库存，确认数据来源和适用范围。</li>
+          <li>检查资质和功效依据，避免夸大效果、制造焦虑、贬低同行或虚构使用经历。</li>
+          <li>检查简介、图片、评论、私信及自动回复，留意谐音、暗号与站外引导。</li>
+          <li>按平台当前要求核对 AI 生成、数字人、商业合作及广告标识，发布前再用平台工具复查。</li>
+        </ul>
+        <p class="wc-note">内置规则根据常见风险示例整理，非平台官方清单。可在规则管理中跟进平台变化。</p>
+      </details>
     </section>
     <section class="page" id="page-scripts" aria-label="口播文案" hidden>
       <div class="page-heading"><div><span class="eyebrow">SCRIPT STUDIO</span><h1>口播文案</h1></div></div>
@@ -146,6 +179,7 @@
                 </div></div>
             </details>
           </form>
+          <section class="wc-box" id="script-precheck" aria-label="生成前违禁词检测"></section>
           <div class="script-submit-row">
             <details id="script-connection" class="script-disclosure"><summary>OpenRouter 设置</summary>
               <span id="script-key-status" class="script-key-status">正在读取连接状态…</span>
@@ -161,6 +195,7 @@
           <div class="script-output-header"><h2 id="script-results-heading" tabindex="-1">选题与口播稿</h2><button class="link-button script-new-link" id="script-new" type="button">新一轮创作</button></div>
           <div id="script-empty" class="script-empty"><p>先生成 10 个选题，再勾选想拍的内容。每个选中的题目写一篇完整口播稿。</p></div>
           <div id="script-result" hidden>
+            <section class="wc-box" id="script-postcheck" aria-label="生成结果违禁词检测" hidden></section>
             <section id="script-picker" aria-labelledby="script-picker-heading" hidden>
               <div class="script-pick-header"><h3 id="script-picker-heading">勾选想拍的选题</h3><button class="link-button" id="script-pick-all" type="button">全选未成稿选题</button></div>
               <div id="script-ideas" class="script-ideas"></div>
@@ -246,6 +281,7 @@
                 <div><label for="article-context">补充信息（选填）</label><textarea id="article-context" rows="3" maxlength="4000" placeholder="本次可用的事实、资料或表达要求"></textarea></div></div>
             </details>
           </form>
+          <section class="wc-box" id="article-precheck" aria-label="生成前违禁词检测"></section>
           <div class="script-submit-row">
             <details id="article-connection" class="script-disclosure"><summary>OpenRouter 设置</summary>
               <span id="article-key-status" class="script-key-status">正在读取连接状态…</span>
@@ -261,6 +297,7 @@
           <div class="script-output-header"><h2 id="article-results-heading" tabindex="-1">选题与文章</h2><button class="link-button script-new-link" id="article-new" type="button">新一轮创作</button></div>
           <div id="article-empty" class="script-empty"><p>先生成 10 个选题，再勾选想写的内容。每个选中的题目写一篇完整文章。</p></div>
           <div id="article-result" hidden>
+            <section class="wc-box" id="article-postcheck" aria-label="生成结果违禁词检测" hidden></section>
             <section id="article-picker" aria-labelledby="article-picker-heading" hidden>
               <div class="script-pick-header"><h3 id="article-picker-heading">勾选想写的选题</h3><button class="link-button" id="article-pick-all" type="button">全选未成稿选题</button></div>
               <div id="article-ideas" class="script-ideas"></div>
@@ -501,9 +538,10 @@
 <script src="/static/speech-controls.js?v=models-20261027" defer></script>
 <dialog id="remix-connect-dialog" aria-labelledby="remix-connect-title"><div class="dialog-heading"><h2 id="remix-connect-title">连接 HypiHub</h2><button class="icon-button" id="remix-connect-close" aria-label="关闭连接窗口"><svg><use href="#i-close"/></svg></button></div><p class="dialog-description">用你的 HypiHub 账号生成图片和视频。密钥加密保存在本机，页面不会回显。</p><a class="link-button" href="https://hypit.ai/account?pane=api" target="_blank" rel="noopener noreferrer">打开 HypiHub，获取 API Key ↗</a><form id="remix-connect-form"><label for="remix-key">API Key</label><input type="password" id="remix-key" autocomplete="off" placeholder="sk-hh-…" required><p class="error-text" id="remix-connect-error" hidden></p><div class="dialog-actions"><button class="button dark" id="remix-connect-save" type="submit">保存并验证连接</button></div></form><p class="remix-hint">验证连接只读取可用模型，不会提交生成任务。</p></dialog>
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
-<script src="/static/studio.js?v=speaker-20261217-1" defer></script>
+<script src="/static/studio.js?v=20261218-3" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
-<script src="/static/script-writing.js?v=article-insight-1" defer></script>
+<script src="/static/word-check.js?v=20261218-3" defer></script>
+<script src="/static/script-writing.js?v=20261218-3" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

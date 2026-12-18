@@ -52,6 +52,7 @@ function initializeWritingPage(route) {
     if(article)result.content_kind='article';
     result.variant_count=article||planning?1:3;
     result.variant_prompts=planning?[]:promptFields.map(id=>ui(id).value.trim());
+    if(withId&&caps?.word_check)result.word_check=window.studioWordCheck.settings();
     if(withId)result.request_id=crypto.randomUUID().replace(/-/g,'');
     return result;
   }
@@ -305,7 +306,9 @@ function initializeWritingPage(route) {
     if(mode==='rewrite'||adapting()||!ui('reference').validity.valid)ui('extra').open=true;
     controls();showProfileState();remember();
   }
+  const checkWords=window.studioWordCheck?.bind(route,ui,values,()=>task,draftLabel);
   function controls(){
+    checkWords?.();
     ui('profile-select').disabled=profileBusy||submitting||initializing;
     ui('profile-save').disabled=profileBusy||submitting||initializing||!caps;
     ui('profile-new').disabled=profileBusy||submitting||initializing;
