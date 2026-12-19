@@ -307,6 +307,18 @@ function initializeWritingPage(route) {
     controls();showProfileState();remember();
   }
   const checkWords=window.studioWordCheck?.bind(route,ui,values,()=>task,draftLabel,()=>caps);
+  const titleLimit=()=>caps?.title_limit||20;
+  const titleLength=text=>Array.from(text.trim()).length;
+  function checkTitle(){
+    const input=ui('title'),counter=ui('title-count');
+    const size=titleLength(input.value),limit=titleLimit();
+    const problem=size>limit?'超出 '+(size-limit)+' 字':!size&&task?.status==='completed'?'请填写标题':'';
+    input.setCustomValidity(problem);
+    input.setAttribute('aria-invalid',String(!!problem));
+    counter.textContent=(problem?problem+' · ':'')+size+' / '+limit+' 字';
+    counter.classList.toggle('over-limit',!!problem);
+    return !!problem;
+  }
   function controls(){
     checkWords?.();
     ui('profile-select').disabled=profileBusy||submitting||initializing;
@@ -318,7 +330,10 @@ function initializeWritingPage(route) {
     ui('again').textContent=ui('mode').value==='profile'?'再出 10 个选题':article?'再写一篇':'再生成三篇';
     if(!article)ui('prompt-options').hidden=ui('mode').value==='profile';
     if(task?.ideas)pickControls();
-    ui('save').disabled=!dirty||!!saving;
+    const invalidTitle=checkTitle();
+    ui('save').disabled=!dirty||!!saving||invalidTitle;
+    ui('download').disabled=!!saving||invalidTitle;
+    if(article)ui('copy').disabled=invalidTitle;
     if(article)ui('to-spoken').disabled=!!saving||submitting||transferring;
     else{
       ui('use').disabled=!!saving;
@@ -435,6 +450,27 @@ function initializeWritingPage(route) {
     });
     ui('editor-heading').textContent='编辑 '+draftLabel(task.selected_index);
   }
+  function drawTitles(titles){
+    const target=ui('titles');
+    target.replaceChildren();
+    for(const title of titles||[]){
+      const option=document.createElement('button'),size=titleLength(title);
+      option.type='button';option.className='script-title-option';
+      const caption=document.createElement('span'),count=document.createElement('small');
+      caption.textContent=title;
+      count.textContent=size+' 字'+(size>titleLimit()?' · 超长':'');
+      option.append(caption,count);
+      option.disabled=!size||size>titleLimit()||/[\r\n]/.test(title.trim());
+      option.onclick=()=>{
+        if(saving||submitting)return;
+        const input=ui('title');
+        input.value=title.trim();
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.focus();
+      };
+      target.append(option);
+    }
+  }
   function drawOpenings(row){
     const target=ui('hooks');
     const convert=!article&&row.request.mode==='article_to_spoken';
@@ -476,7 +512,7 @@ function initializeWritingPage(route) {
     if(load&&task.status==='completed'){
       drawComparison();
       ui('title').value=task.title;ui('body').value=task.script;dirty=false;
-      list(ui('titles'),task.titles);drawOpenings(task);
+      drawTitles(task.titles);drawOpenings(task);
       ui('notes').replaceChildren();for(const note of task.notes||[]){const p=document.createElement('p');p.textContent=note;ui('notes').append(p);}ui('notes-wrap').hidden=!task.notes?.length;
       const modelId=task.draft_model||task.request.model;
       const model=caps?.models.find(m=>m.id===modelId)?.name||modelId;
@@ -492,6 +528,11 @@ function initializeWritingPage(route) {
     if(saving)return saving;if(!task||task.status!=='completed'||(!dirty&&selectIndex===null))return task;
     const id=task.id,title=ui('title').value.trim(),script=ui('body').value.trim();
     if(!title||!script)throw new Error('标题和正文不能为空。');
+    const switching=selectIndex!==null&&title===task.title.trim()&&script===task.script.trim();
+    if(!switching&&checkTitle()){
+      ui('title').focus();
+      throw new Error('标题不能超过 '+titleLimit()+' 个字，请再精简 '+(titleLength(title)-titleLimit())+' 字。');
+    }
     const changes={revision:task.revision,title,script};
     if(selectIndex!==null)changes.select_index=selectIndex;
     ui('title').readOnly=ui('body').readOnly=true;
@@ -663,7 +704,7 @@ function initializeWritingPage(route) {
   };
   ui('history').onclick=event=>{const button=event.target.closest('[data-script-id]');if(button)choose(button.dataset.scriptId,true);};
   ui('save').onclick=()=>save().then(()=>toast(medium+'已保存。')).catch(e=>error(e.message));
-  ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(article?ui('title').value+'\n\n'+ui('body').value:ui('body').value);toast(medium+'已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
+  ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(article?ui('title').value.trim()+'\n\n'+ui('body').value:ui('body').value);toast(medium+'已复制。');}catch{ui('body').select();toast('请按 Ctrl+C 复制选中的文案。');}};
   ui('download').onclick=async()=>{try{await save();const link=document.createElement('a');link.href=`/api/scripts/${selected}/export`;link.download='';link.click();}catch(e){error(e.message);}};
   if(article){
     ui('to-spoken').onclick=async()=>{

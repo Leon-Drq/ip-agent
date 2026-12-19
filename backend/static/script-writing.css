@@ -123,3 +123,13 @@
   #script-form:has(#script-adapt:not([hidden])) .script-setting-fields {grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)}
   #script-form:has(#script-adapt:not([hidden])) .script-setting-fields>div:is(:first-child,:last-child) {grid-column:1/-1}
 }
+.script-document .script-title-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:19px 0 8px}
+.script-document .script-title-head label{margin:0}
+.script-title-head span,.script-title-option small{font-size:13px;color:#607589;font-weight:400;font-variant-numeric:tabular-nums}
+.script-title-head .over-limit{color:#b42318}
+.script-document input[aria-invalid="true"]{border-color:#d93e31;outline-color:#d93e31}
+.script-title-option{display:flex;align-items:baseline;gap:12px;text-align:left;max-width:100%;background:none;border:0;padding:6px 0;color:#07687c;font:inherit;font-size:14px;cursor:pointer}
+.script-title-option span{overflow-wrap:anywhere}
+.script-title-option small{white-space:nowrap}
+.script-title-option:hover:not(:disabled) span{text-decoration:underline}
+.script-title-option:disabled{cursor:default;color:#607589}

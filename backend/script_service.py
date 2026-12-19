@@ -8,7 +8,7 @@ import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 from urllib.request import getproxies
 
@@ -16,7 +16,8 @@ from topic_sources import collect_sources, collect_trends, SourceKey
 
 import httpx
 from spoken_sources import SOURCE_GUIDANCE, attribute_statistics, primary_report
-from word_check import WORD_INSTRUCTION, DeliveryError, WordSettings, add_usage, message_text, revise
+from word_check import (TITLE_LIMIT, WORD_INSTRUCTION, DeliveryError, WordSettings, add_usage,
+                        message_text, revise, title_error)
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -150,10 +151,15 @@ class ScriptInput(BaseModel):
         return self
 
 
+# Advertise the hard limit to the provider. Parse oversize responses first
+# so that the normal, bounded correction pass can rewrite just the title.
+GeneratedTitle = Annotated[str, Field(min_length=1, json_schema_extra={'maxLength': TITLE_LIMIT})]
+
+
 class ScriptResult(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    title: str = Field(min_length=1, max_length=120)
-    titles: list[str] = Field(min_length=3, max_length=3)
+    title: GeneratedTitle
+    titles: list[GeneratedTitle] = Field(min_length=3, max_length=3)
     hooks: list[str] = Field(min_length=3, max_length=3)
     script: str = Field(min_length=20, max_length=8000)
     notes: list[str] = Field(max_length=6)
@@ -199,8 +205,8 @@ class Perspective(BaseModel):
 class TakeFields(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     perspective: Perspective
-    title: str = Field(min_length=1, max_length=120)
-    titles: list[str] = Field(min_length=3, max_length=3)
+    title: GeneratedTitle
+    titles: list[GeneratedTitle] = Field(min_length=3, max_length=3)
     hooks: list[str] = Field(min_length=3, max_length=3)
     ending: str = Field(min_length=2, max_length=500)
     notes: list[str] = Field(max_length=6)
@@ -547,7 +553,7 @@ class OpenRouterWriter:
             message = '密钥属于其他系统用户，请在当前工作室重新连接 OpenRouter。'
         return {'version': 4, 'topic_sources': True, 'trend_search': True, 'articles': True, 'article_to_spoken': True,
                 'roundup_heading': ROUNDUP_HEADING, 'article_flow': True, 'comment_heading': COMMENT_HEADING,
-                'article_perspective': True, 'word_check': True, 'word_repair': True, 'spoken_sources': True,
+                'article_perspective': True, 'word_check': True, 'word_repair': True, 'spoken_sources': True, 'title_limit': TITLE_LIMIT,
                 'configured': configured, 'provider': 'openrouter',
                 'default_model': DEFAULT_MODEL, 'models': self.models(), 'message': message}
 
@@ -722,6 +728,11 @@ class OpenRouterWriter:
         brief['发布自查'] = values.word_check.guidance()
         if not article and values.mode != 'plan':
             instruction += '\n' + SOURCE_GUIDANCE
+        if values.mode != 'plan':
+            instruction += (
+                f'\n每一稿的主标题 title 和三个备选标题 titles 每条都不超过 {TITLE_LIMIT} 个字，单行输出。'
+                '每个汉字、字母、数字、标点和空格各算一个字。先提炼主体和核心变化，再逐条计数。'
+                '超长就改写，保留关键限定和完整语义，不能截断或加省略号。此字数上限只用于发布标题，不限制开场和正文。')
         instruction += WORD_INSTRUCTION
         messages = [{'role': 'system', 'content': instruction}]
         if values.prefix_prompt or any(values.variant_prompts):
@@ -985,10 +996,18 @@ class ScriptService:
             if not values.title.strip() or not values.script.strip():
                 raise HTTPException(400, '标题和正文不能为空。')
             edits = {'title': values.title.strip(), 'script': values.script.strip()}
+            # Let readers switch away from an unchanged legacy draft, without
+            # rewriting the original or accepting a new overlong title.
+            problem = title_error(edits['title'])
+            switching = (values.select_index is not None and row.get('drafts')
+                         and edits['title'] == row['title'].strip() and edits['script'] == row['script'].strip())
+            if problem and not switching:
+                raise HTTPException(400, problem)
             if row.get('drafts'):
                 drafts = row['drafts']
                 current = row['selected_index']
-                drafts[current].update(edits)
+                if not switching:
+                    drafts[current].update(edits)
                 selected = current if values.select_index is None else values.select_index
                 if selected >= len(drafts):
                     raise HTTPException(400, '所选稿件不存在。')
@@ -1052,6 +1071,9 @@ class ScriptService:
             row = self.get(sid)
             if row['status'] != 'completed':
                 raise HTTPException(409, '请等待文案生成完成。')
+            problem = title_error(row['title'])
+            if problem:
+                raise HTTPException(400, problem)
             label = '公众号文章' if row['request'].get('content_kind') == 'article' else '口播文案'
             filename = quote(label + '-' + sid[:8] + '.txt')
             return Response(row['title'] + '\n\n' + row['script'] + '\n', media_type='text/plain; charset=utf-8',

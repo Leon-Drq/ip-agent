@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=article-insight-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=20261219-1">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
   <link rel="stylesheet" href="/static/video-batch.css?v=1">
   <link rel="stylesheet" href="/static/word-check.css?v=20261218-4">
@@ -212,7 +212,8 @@
                 <div id="script-candidates" class="script-candidates" role="group" aria-label="本轮口播稿"></div>
                 <h3 id="script-editor-heading" class="script-editor-heading"></h3>
               </div>
-              <label for="script-title">标题</label><input id="script-title" maxlength="120"><label for="script-body">口播正文</label><textarea id="script-body" maxlength="8000" rows="13"></textarea>
+              <div class="script-title-head"><label for="script-title">标题</label><span id="script-title-count" role="status">0 / 20 字</span></div>
+              <input id="script-title" aria-describedby="script-title-count"><label for="script-body">口播正文</label><textarea id="script-body" maxlength="8000" rows="13"></textarea>
               <div class="script-output-meta"><span id="script-count">0 字</span><span id="script-save-state" aria-live="polite"></span></div>
               <div class="script-actions"><button id="script-use" class="button dark" type="button">用于数字人视频</button><button id="script-copy" class="button" type="button">复制正文</button><button id="script-save" class="button" type="button">保存修改</button><button id="script-download" class="button" type="button">下载 TXT</button><button id="script-again" class="button" type="button">再生成三篇</button></div>
               <p id="script-result-model" class="script-hint"></p>
@@ -314,7 +315,8 @@
                 <div id="article-candidates" class="script-candidates" role="group" aria-label="本轮文章"></div>
                 <h3 id="article-editor-heading" class="script-editor-heading"></h3>
               </div>
-              <label for="article-title">标题</label><input id="article-title" maxlength="120"><label for="article-body">文章正文</label><textarea id="article-body" maxlength="8000" rows="13"></textarea>
+              <div class="script-title-head"><label for="article-title">标题</label><span id="article-title-count" role="status">0 / 20 字</span></div>
+              <input id="article-title" aria-describedby="article-title-count"><label for="article-body">文章正文</label><textarea id="article-body" maxlength="8000" rows="13"></textarea>
               <div class="script-output-meta"><span id="article-count">0 字</span><span id="article-save-state" aria-live="polite"></span></div>
               <div class="script-actions"><button id="article-to-spoken" class="button dark" type="button">转为口播稿</button><button id="article-copy" class="button" type="button">复制全文</button><button id="article-save" class="button" type="button">保存修改</button><button id="article-download" class="button" type="button">下载 TXT</button><button id="article-again" class="button" type="button">再写一篇</button></div>
               <p id="article-result-model" class="script-hint"></p>
@@ -540,8 +542,8 @@
 <dialog id="remix-quote-dialog" aria-labelledby="remix-quote-title"><div class="dialog-heading"><h2 id="remix-quote-title">确认这次生成</h2><button class="icon-button" id="remix-quote-close" aria-label="关闭报价窗口"><svg><use href="#i-close"/></svg></button></div><p class="remix-cost"><strong id="remix-cost">—</strong><span>预计 HypiHub 积分</span></p><div id="remix-cost-details"></div><p class="dialog-description" id="remix-quote-note"></p><p class="error-text" id="remix-generate-error" hidden></p><div class="dialog-actions"><button class="button" id="remix-quote-cancel">继续编辑</button><button class="button dark" id="remix-generate">确认积分并生成</button></div></dialog>
 <script src="/static/studio.js?v=20261218-4" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
-<script src="/static/word-check.js?v=20261218-4" defer></script>
-<script src="/static/script-writing.js?v=20261218-5" defer></script>
+<script src="/static/word-check.js?v=20261219-1" defer></script>
+<script src="/static/script-writing.js?v=20261219-1" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>

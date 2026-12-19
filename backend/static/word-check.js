@@ -38,7 +38,7 @@
       try{localStorage.setItem(repairKey,autoRepair?'on':'off');}catch{toast('修正设置仅在本页生效。');}
     };
     label.append(input,'自动修正');
-    wrap.append(label,node('small','','仅命中时，每次生成最多追加 1 次模型调用，按用量计费。批量写稿按篇计算。'));
+    wrap.append(label,node('small','','命中风险词或标题超出 20 字时，每次生成最多追加 1 次模型调用，按用量计费。批量写稿按篇计算。'));
     return wrap;
   }
   // Keep UTF-16 offsets for textarea selection, even across emoji and compatibility forms.
