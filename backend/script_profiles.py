@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from script_service import ArticleStructure, WritingStructure, atomic_json
+from script_service import ArticleStructure, SpokenDuration, WritingStructure, atomic_json
 from topic_sources import SourceKey
 
 
@@ -35,7 +35,7 @@ class ProfileSettings(BaseModel):
     prefix_prompt: str = Field(max_length=4000)
     variant_prompts: list[Annotated[str, Field(max_length=2000)]] = Field(min_length=3, max_length=3)
     mode: Literal['plan', 'topic', 'rewrite', 'article_to_spoken']
-    duration: Literal[30, 60, 90, 180]
+    duration: SpokenDuration
     structure: WritingStructure
     model: str = Field(max_length=140)
     topic_sources: list[SourceKey] = Field(default_factory=list, max_length=4)

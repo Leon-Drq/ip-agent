@@ -273,7 +273,7 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('短句', messages[1]['content'])
         brief = json.loads(messages[-1]['content'])
         self.assertEqual(brief['reference'], ['1 原文标题', '2 ' + source.split('\n')[1]])
-        self.assertIn('540–720', brief['每稿节奏'])
+        self.assertIn('1200', brief['每稿节奏'])
         self.assertEqual(brief['IP 资料']['行业'], 'AI')
         for item, original in zip(row['drafts'], drafts):
             self.assertEqual(item['script'], '\n\n'.join([original['hooks'][0],original['paragraphs'][0]['text'],

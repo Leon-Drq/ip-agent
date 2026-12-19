@@ -99,6 +99,9 @@
   .script-candidate-body {max-height:10rem}
 }
 
+#script-pace {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;margin:0 0 12px;font-size:13px;line-height:1.6;color:#526780}
+#script-pace strong {color:#09667d}
+.script-card-pace {margin-top:-7px;color:#526780;font-size:12px;line-height:1.5}
 .script-adapt:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px 16px;margin:4px 0 10px;background:#f0f8fb;border-radius:10px}
 .script-adapt strong,.script-adapt span {display:block;font-size:13px;line-height:1.6}
 .script-adapt strong {color:#175669}

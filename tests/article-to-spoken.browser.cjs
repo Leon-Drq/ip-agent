@@ -81,7 +81,12 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       assert.equal(await ui('script-adapt').isVisible(),false);
       assert.equal(await ui('script-experience').isVisible(),false);
       await ui('script-mode').selectOption('article_to_spoken');
-      await ui('script-duration').selectOption('180');
+      for(const [seconds,goal] of [[30,200],[60,400],[90,600],[180,1200],[330,'2000–3000']]){
+        await ui('script-duration').selectOption(String(seconds));
+        assert((await ui('script-target').innerText()).includes(goal+' 字'));
+        assert((await ui('script-rate').innerText()).includes('每分钟 400 字'));
+      }
+      assert.match(await ui('script-rate').innerText(),/2200 字.*3000 字约 7 分钟 30 秒/);
       await ui('script-topic').fill('给经常出差的人讲，保留实用限制。');
       const ref=ui('script-reference');
       const numbered=Array.from({length:10},(_,n)=>'玩法 '+(n+1)+'：示例').join('\n');
@@ -113,7 +118,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       assert.equal(spoken.request.reference,full);
       assert.equal(spoken.request.experience,experience);
       assert.match(await ui('script-result-model').textContent(),/工具产品 · 本人经历/);
-      assert.equal(spoken.request.duration,180);
+      assert.equal(spoken.request.duration,330);
       assert.equal(spoken.request.variant_count,3);
       assert.equal(spoken.request.mode,'article_to_spoken');
       assert.equal(spoken.request.structure,'tech');
@@ -124,6 +129,13 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await page.locator('#script-candidates button').nth(1).click();
       await page.waitForFunction(()=>document.querySelector('#script-title').value==='场景版');
       assert(spoken.drafts[0].script.startsWith(hooks[1]));
+      assert.equal(await page.locator('#script-candidates .script-card-pace').count(),3);
+      for(const [size,time] of [[400,'1 分钟'],[1200,'3 分钟'],[2200,'5 分钟 30 秒'],[3000,'7 分钟 30 秒']]){
+        await ui('script-body').fill('文'.repeat(size-1)+' \n🎤');
+        const expected=size+' 字 · 预计口播 '+time;
+        assert.equal(await ui('script-count').textContent(),expected);
+        assert.equal(await page.locator('#script-candidates .chosen .script-card-pace').textContent(),expected);
+      }
       await ui('script-body').fill('我自己写的第一句。\n\n后面的内容。');
       await page.locator('#script-hooks button').last().click();
       assert.equal(await ui('script-body').inputValue(),'我自己写的第一句。\n\n后面的内容。');
@@ -132,6 +144,7 @@ const drafts=['反差','场景','观点'].map((word,index)=>({
       await page.reload({waitUntil:'domcontentloaded'});
       await ui('script-body').waitFor();
       assert.equal(await ui('script-mode').inputValue(),'article_to_spoken');
+      assert.equal(await ui('script-duration').inputValue(),'330');
       assert.equal(await ref.inputValue(),full);
       assert.equal(await ui('script-experience').inputValue(),experience);
       assert.equal(await ui('script-body').inputValue(),'我自己写的第一句。\n\n后面的内容。');

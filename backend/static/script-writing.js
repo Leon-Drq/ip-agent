@@ -234,6 +234,30 @@ function initializeWritingPage(route) {
     }
     return list.every((m,i)=>Number(m[2])===i+1||m[2]===chinese(i+1))?list.length:0;
   }
+  function spokenRate(){return caps?.spoken_rate||400;}
+  function spokenLength(){
+    const seconds=Number(ui('duration').value);
+    const target=Math.round(seconds*spokenRate()/60);
+    return caps?.spoken_lengths?.[seconds]||(seconds===330?{target,min:2000,max:3000}:{target});
+  }
+  function showPace(){
+    const {target,min,max}=spokenLength();
+    const long=ui('duration').value==='330';
+    const goal=long?'每篇 '+min+'–'+max+' 字':'每篇约 '+target+' 字';
+    const hint=(long?'目标约 '+target+' 字。':'')+'按每分钟 '+spokenRate()+' 字估算，'
+      +(long?max+' 字约 '+spokenTime(max)+'。':'含开场和结尾。');
+    if(ui('target').textContent!==goal)ui('target').textContent=goal;
+    if(ui('rate').textContent!==hint)ui('rate').textContent=hint;
+  }
+  function spokenTime(count){
+    const seconds=count?Math.max(1,Math.round(count*60/spokenRate())):0;
+    const minutes=Math.floor(seconds/60);
+    return minutes?minutes+' 分钟'+(seconds%60?' '+seconds%60+' 秒':''):seconds+' 秒';
+  }
+  function spokenStats(text){
+    const count=Array.from(text.replace(/\s/g,'')).length;
+    return count+' 字 · 预计口播 '+spokenTime(count);
+  }
   function showRoutes(text){
     const marker=caps?.comment_heading&&new RegExp(caps.comment_heading,'m').exec(text);
     const source=marker?.index?text.slice(0,marker.index).trimEnd():text;
@@ -245,7 +269,7 @@ function initializeWritingPage(route) {
       item.querySelector('strong').textContent=letters[i]+' · '+names[i];
       item.querySelector('span').textContent=hints[i];
     });
-    const short=count*20>Number(ui('duration').value)*4;
+    const short=count*20>spokenLength().target;
     const ignored=marker?.index?'已排除文末留言。':'';
     ui('roundup').hidden=!count&&!flow;
     ui('roundup').textContent=count?'已识别 '+count+' 项，三稿都按原文顺序讲全。'+(short?'当前时长较紧，建议延长时长或精简原文。':'')+ignored
@@ -345,8 +369,16 @@ function initializeWritingPage(route) {
     }
     ui('again').disabled=submitting||initializing||!caps;
     for(const button of ui('candidates').querySelectorAll('button'))button.disabled=!!saving||submitting||button.getAttribute('aria-pressed')==='true';
-    const text=ui('body').value, count=text.replace(/\s/g,'').length;
-    ui('count').textContent=article?count+' 字':`${count} 字 · 预计口播 ${Math.round(count/4)}–${Math.round(count/3)} 秒`;
+    const text=ui('body').value;
+    if(article){
+      ui('count').textContent=text.replace(/\s/g,'').length+' 字';
+    }else{
+      showPace();
+      const stats=spokenStats(text);
+      ui('count').textContent=stats;
+      const preview=ui('candidates').querySelector('.chosen .script-card-pace');
+      if(preview)preview.textContent=stats;
+    }
     ui('save-state').textContent=saving?'正在保存…':dirty?'有未保存的修改':task?.status==='completed'?'已保存到本机':'';
   }
   function put(row){rows=[row,...rows.filter(x=>x.id!==row.id)].sort((a,b)=>b.created_at.localeCompare(a.created_at));drawHistory();}
@@ -445,7 +477,14 @@ function initializeWritingPage(route) {
         topic.textContent=draft.topic;
         card.append(topic);
       }
-      card.append(title,body);
+      card.append(title);
+      if(!article){
+        const stats=document.createElement('div');
+        stats.className='script-card-pace';
+        stats.textContent=spokenStats(draft.script);
+        card.append(stats);
+      }
+      card.append(body);
       ui('candidates').append(card);
     });
     ui('editor-heading').textContent='编辑 '+draftLabel(task.selected_index);

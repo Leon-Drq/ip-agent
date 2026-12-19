@@ -60,8 +60,9 @@ class ProfileTests(unittest.TestCase):
             app.include_router(profile_router(Path(folder)))
             settings = dict(ip_name='科技号', industry='科技', audience='', strengths='', bio='',
                             prefix_prompt='', variant_prompts=['','',''], mode='article_to_spoken',
-                            duration=180, structure='tech', model='example')
+                            duration=330, structure='tech', model='example')
             with TestClient(app) as client:
                 saved = client.post('/api/desktop-script-profiles', json={'settings': settings})
                 saved.raise_for_status()
                 self.assertEqual(saved.json()['settings']['mode'], 'article_to_spoken')
+                self.assertEqual(saved.json()['settings']['duration'], 330)

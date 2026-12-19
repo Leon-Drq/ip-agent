@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/remix-imitation.css?v=appearance-stages-20261028">
 <link rel="stylesheet" href="/static/remix-workflow.css?v=storyboard-repair-20261028">
 <link rel="stylesheet" href="/static/mobile.css?v=mobile-20261029">
-  <link rel="stylesheet" href="/static/script-writing.css?v=20261219-1">
+  <link rel="stylesheet" href="/static/script-writing.css?v=20261219-2">
   <link rel="stylesheet" href="/static/video-trim.css?v=1">
   <link rel="stylesheet" href="/static/video-batch.css?v=1">
   <link rel="stylesheet" href="/static/word-check.css?v=20261218-4">
@@ -135,10 +135,11 @@
             </div>
             <div class="script-setting-fields">
               <div><label for="script-mode">生成方式</label><select id="script-mode"><option value="profile">先选题，再写稿</option><option value="topic">同一主题写三版</option><option value="rewrite">改写参考文案</option><option value="article_to_spoken">公众号文章转口播</option></select></div>
-              <div><label for="script-duration">每篇时长</label><select id="script-duration"><option value="30">30 秒</option><option value="60" selected>60 秒</option><option value="90">90 秒</option><option value="180">3 分钟</option></select></div>
+              <div><label for="script-duration">每篇时长</label><select id="script-duration" aria-describedby="script-pace"><option value="30">30 秒</option><option value="60" selected>1 分钟</option><option value="90">90 秒</option><option value="180">3 分钟</option><option value="330">5–6 分钟</option></select></div>
               <div><label for="script-structure">表达方式</label><select id="script-structure"><option value="insight">反常识观点</option><option value="solution">痛点解决</option><option value="story">故事悬念</option><option value="explain">知识讲解</option><option value="news_analysis">新闻解读</option><option value="product">产品种草</option><option value="tech">科技博主解说</option></select></div>
               <div><label for="script-model">文案模型</label><select id="script-model"><option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro Preview · 质量优先</option></select></div>
             </div>
+            <p id="script-pace" role="status"><strong id="script-target"></strong><span id="script-rate"></span></p>
             <div id="script-adapt" class="script-adapt" hidden>
               <div><strong>A · 反差开场</strong><span>先说意外结果，再讲清原因</span></div>
               <div><strong>B · 场景切入</strong><span>带入具体任务，讲清怎么用</span></div>
@@ -543,7 +544,7 @@
 <script src="/static/studio.js?v=20261218-4" defer></script>
 <script src="/static/video-batch.js?v=1" defer></script>
 <script src="/static/word-check.js?v=20261219-1" defer></script>
-<script src="/static/script-writing.js?v=20261219-1" defer></script>
+<script src="/static/script-writing.js?v=20261219-2" defer></script>
 <script src="/static/video-trim.js?v=1" defer></script>
 <script src="/static/cloud-speech.js?v=batch-video-1" defer></script>
 <script src="/static/model-settings.js?v=upload-fix-20261028" defer></script>
